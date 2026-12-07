@@ -29,7 +29,7 @@ NUGET=${NUGET_PACKAGES:-$HOME/.nuget/packages}
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
 # bands.tsv: one row per SDK band; columns are
-# band, sdk_version, msbuild_branch, wpf_branch, nuget_branch, sdk_branch, upstream_bases, notes.
+# band, sdk_version, msbuild_branch, wpf_branch, nuget_branch, sdk_branch, upstream_bases, notes, librewpf_version.
 band=${DNVLF_BAND:-$(tail -n 1 "$ROOT/bands.tsv" | cut -f1)}
 band_row=$(awk -F'\t' -v b="$band" '$1==b' "$ROOT/bands.tsv" | head -n 1)
 [ -n "$band_row" ] || { echo "SDK band $band not found in bands.tsv" >&2; exit 1; }
