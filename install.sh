@@ -40,7 +40,11 @@ EOF
 step() { printf '\n==> %s\n' "$*"; }
 
 has_icu() {
-	ls /usr/lib/libicuuc.so.* /usr/lib/*/libicuuc.so.* /usr/lib64/libicuuc.so.* >/dev/null 2>&1
+	local lib
+	for lib in /usr/lib/libicuuc.so.* /usr/lib/*/libicuuc.so.* /usr/lib64/libicuuc.so.*; do
+		[ -e "$lib" ] && return 0
+	done
+	return 1
 }
 
 if ! has_icu; then
