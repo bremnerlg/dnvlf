@@ -48,9 +48,10 @@ git -C "$ROOT" submodule update --init --depth 1 msbuild wpf
 
 step "Building MSBuild VLF (msbuild)"
 MSB=$ROOT/msbuild
-# --restore installs the repository's pinned SDK in msbuild/.dotnet; only the engine itself is built,
+# eng/common/build.sh --restore installs the repository's pinned SDK in msbuild/.dotnet and restores
+# without building (msbuild's own build.sh always builds too). Only the engine itself is built,
 # because the repository's test projects need ICU.
-"$MSB/build.sh" --restore --configuration "$CONFIGURATION"
+"$MSB/eng/common/build.sh" --restore --configuration "$CONFIGURATION"
 "$MSB/.dotnet/dotnet" build "$MSB/src/MSBuild/MSBuild.csproj" -c "$CONFIGURATION" -f net10.0 -v minimal -clp:NoSummary
 MSB_OUT=$MSB/artifacts/bin/MSBuild/$CONFIGURATION/net10.0
 
