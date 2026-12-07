@@ -30,12 +30,9 @@ export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
 # bands.tsv: one row per SDK band; columns are
 # band, sdk_version, msbuild_branch, wpf_branch, nuget_branch, sdk_branch, upstream_bases, notes.
-if [ -n "${DNVLF_BAND:-}" ]; then
-	band_row=$(awk -F'	' -v band="$DNVLF_BAND" '$1 == band' "$ROOT/bands.tsv" | head -n 1)
-else
-	band_row=$(grep -v '^band	' "$ROOT/bands.tsv" | tail -n 1)
-fi
-[ -n "$band_row" ] || { echo "SDK band ${DNVLF_BAND:-} not found in bands.tsv" >&2; exit 1; }
+band=${DNVLF_BAND:-$(tail -n 1 "$ROOT/bands.tsv" | cut -f1)}
+band_row=$(awk -F'\t' -v b="$band" '$1==b' "$ROOT/bands.tsv" | head -n 1)
+[ -n "$band_row" ] || { echo "SDK band $band not found in bands.tsv" >&2; exit 1; }
 IFS='	' read -r BAND SDK_VERSION MSBUILD_BRANCH WPF_BRANCH NUGET_BRANCH _ <<EOF
 $band_row
 EOF
@@ -98,30 +95,22 @@ NUGET_TASKS_PROJECT=$BUILD_DIR/nuget/src/NuGet.Core/NuGet.Build.Tasks/NuGet.Buil
 NUGET_TASKS_OUT=$BUILD_DIR/nuget/artifacts/NuGet.Build.Tasks/bin/$CONFIGURATION/net10.0
 
 step "Downloading the .NET Framework support packages"
+# .NET ships the three compat assemblies only as packages; license providers of
+# vendor components need them while licenses.licx files are compiled.
 scratch=$(mktemp -d)
 cat > "$scratch/vlf-packages.csproj" <<EOF
 <Project Sdk="Microsoft.NET.Sdk">
-	<PropertyGroup><TargetFramework>net472</TargetFramework></PropertyGroup>
-	<ItemGroup>
-		<PackageReference Include="System.Resources.Extensions" Version="$SRE_VERSION" />
-		<PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="$REFASM_VERSION" />
-	</ItemGroup>
-</Project>
-EOF
-"$STOCK/dotnet" restore "$scratch/vlf-packages.csproj" -v quiet
-# .NET ships these .NET Framework assemblies only as packages; license providers of
-# vendor components need them while licenses.licx files are compiled.
-cat > "$scratch/compat-packages.csproj" <<EOF
-<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
 	<ItemGroup>
+		<PackageDownload Include="System.Resources.Extensions" Version="[$SRE_VERSION]" />
+		<PackageDownload Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="[$REFASM_VERSION]" />
 		<PackageDownload Include="System.Security.Permissions" Version="[$COMPAT_VERSION]" />
 		<PackageDownload Include="System.Drawing.Common" Version="[$COMPAT_VERSION]" />
 		<PackageDownload Include="System.Windows.Extensions" Version="[$COMPAT_VERSION]" />
 	</ItemGroup>
 </Project>
 EOF
-"$STOCK/dotnet" restore "$scratch/compat-packages.csproj" -v quiet
+"$STOCK/dotnet" restore "$scratch/vlf-packages.csproj" -v quiet
 rm -rf "$scratch"
 
 step "Assembling the VLF SDK in $PREFIX"
@@ -151,18 +140,20 @@ done
 
 step "Installing msbvlf and dnvlf in $BIN"
 mkdir -p "$BIN"
-for command in msbvlf dnvlf; do
-	[ "$command" = msbvlf ] && verb=" msbuild" || verb=""
-	cat > "$BIN/$command" <<EOF
+cat > "$BIN/dnvlf" <<EOF
 #!/bin/sh
 # .NET Vendor Lock Free: runs the VLF SDK in $PREFIX.
-if ! ls /usr/lib/libicuuc.so.* /usr/lib/*/libicuuc.so.* /usr/lib64/libicuuc.so.* >/dev/null 2>&1; then
+$(declare -f has_icu)
+if ! has_icu; then
 	export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 fi
-exec "$PREFIX/dotnet"$verb "\$@"
+exec "$PREFIX/dotnet" "\$@"
 EOF
-	chmod +x "$BIN/$command"
-done
+cat > "$BIN/msbvlf" <<EOF
+#!/bin/sh
+exec "$BIN/dnvlf" msbuild "\$@"
+EOF
+chmod +x "$BIN/dnvlf" "$BIN/msbvlf"
 
 step "Done"
 "$BIN/msbvlf" -version
