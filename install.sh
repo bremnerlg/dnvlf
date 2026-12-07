@@ -5,7 +5,7 @@
 #     restore tasks from them,
 #   - assembles the VLF SDK (a copy of a stock .NET SDK with them laid over it) in $DNVLF_PREFIX,
 #   - assembles the WPF runtime of "dnvlf run" (LibreWPF as the shared framework Dnvlf.WindowsDesktop.App,
-#     the startup hook and the launcher) in the same SDK folder,
+#     the startup hook, the launcher and the fonts) in the same SDK folder,
 #   - installs the msbvlf and dnvlf commands in $DNVLF_BIN.
 # The stock SDK is never modified. Running the script again rebuilds and replaces the VLF SDK.
 #
@@ -17,6 +17,9 @@
 #   DNVLF_BIN           where msbvlf and dnvlf are installed  (default: ~/.local/bin)
 set -euo pipefail
 
+SELAWIK_URL=https://github.com/microsoft/Selawik/releases/download/1.01/Selawik_Release.zip
+SELAWIK_SHA256=3f62c51e05e3b5a1e6241cf92a371f0be2ea1183aa87b30718bbd40832a8d423
+SELAWIK_LICENSE_URL=https://raw.githubusercontent.com/microsoft/Selawik/1.01/LICENSE.txt
 SRE_VERSION=6.0.0
 REFASM_VERSION=1.0.3
 COMPAT_VERSION=10.0.0
@@ -187,6 +190,28 @@ cp -f "$RUN_BUILD/bin/Dnvlf.Run.Hook/release/Dnvlf.Run.Hook.dll" "$FRAMEWORK/"
 "$STOCK/dotnet" build "$ROOT/run/Dnvlf.Run/Dnvlf.Run.csproj" -c Release --artifacts-path "$RUN_BUILD" -v minimal -clp:NoSummary
 mkdir -p "$SDK/dnvlf/run"
 cp -f "$RUN_BUILD/bin/Dnvlf.Run/release/"* "$SDK/dnvlf/run/"
+
+step "Installing the fonts and the font configuration"
+# Selawik (SIL Open Font License 1.1) has the metrics of Segoe UI, the default font of WPF. Without it
+# the font configuration falls back to DejaVu Sans.
+FONTS=$SDK/dnvlf/fonts
+mkdir -p "$FONTS" "$SDK/dnvlf/fontconfig"
+scratch=$(mktemp -d)
+if curl -fsSL "$SELAWIK_URL" -o "$scratch/selawik.zip" \
+	&& echo "$SELAWIK_SHA256  $scratch/selawik.zip" | sha256sum -c --quiet - \
+	&& curl -fsSL "$SELAWIK_LICENSE_URL" -o "$FONTS/Selawik-LICENSE.txt"; then
+	python3 - "$scratch/selawik.zip" "$FONTS" <<'EOF'
+import sys, zipfile
+archive = zipfile.ZipFile(sys.argv[1])
+for name in archive.namelist():
+	if name.endswith(".ttf"):
+		archive.extract(name, sys.argv[2])
+EOF
+else
+	echo "Selawik could not be downloaded: Segoe UI falls back to DejaVu Sans." >&2
+fi
+rm -rf "$scratch"
+sed "s#@DNVLF_FONTS_DIR@#$FONTS#" "$ROOT/share/fontconfig/dnvlf-fonts.conf" > "$SDK/dnvlf/fontconfig/dnvlf-fonts.conf"
 
 step "Installing msbvlf and dnvlf in $BIN"
 mkdir -p "$BIN"
