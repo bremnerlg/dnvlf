@@ -46,3 +46,36 @@ jobs:
           grep -qa "ClassicWpf.g.resources" bin/Debug/ClassicWpf.exe
           grep -qa "AsJson" bin/Debug/ClassicWpf.exe
           test -f bin/Debug/Newtonsoft.Json.dll
+
+  run-classicwpf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.nuget/packages
+            .build
+          key: dnvlf-${{ runner.os }}-${{ hashFiles('install.sh', 'bands.tsv') }}
+
+      - name: Install the packages LibreWPF needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb x11-utils mesa-vulkan-drivers libglfw3 fontconfig fonts-dejavu
+
+      - name: Install dnvlf
+        run: |
+          ./install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run ClassicWpf with dnvlf run
+        run: tests/run/run-classicwpf.sh "$RUNNER_TEMP/classicwpf"
+
+      - name: Keep the screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: classicwpf-screenshot
+          path: ${{ runner.temp }}/classicwpf/classicwpf.png
+          if-no-files-found: ignore
