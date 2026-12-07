@@ -14,7 +14,7 @@ internal static class Program
         "       dnvlf desktop-entry <app.exe>";
 
     /// <summary>
-    /// Runs "run", which replaces this process with the app and does not return
+    /// Runs "run" or "desktop-entry". "run" replaces this process with the app and does not return
     /// unless starting the app failed.
     /// </summary>
     /// <param name="args">The command line after "dnvlf": the command, then its arguments.</param>
@@ -31,6 +31,8 @@ internal static class Program
         {
             case "run":
                 return RunCommand.Execute(rest);
+            case "desktop-entry":
+                return DesktopEntryCommand.Execute(rest);
             default:
                 Console.Error.WriteLine(Usage);
                 return UsageExitCode;
