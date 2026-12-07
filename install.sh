@@ -4,6 +4,7 @@
 #     .build/<band>/ and builds MSBuild VLF, the WPF VLF XAML compiler and the NuGet VLF
 #     restore tasks from them,
 #   - assembles the VLF SDK (a copy of a stock .NET SDK with them laid over it) in $DNVLF_PREFIX,
+#   - assembles LibreWPF as the shared framework Dnvlf.WindowsDesktop.App for "dnvlf run",
 #   - installs the msbvlf and dnvlf commands in $DNVLF_BIN.
 # The stock SDK is never modified. Running the script again rebuilds and replaces the VLF SDK.
 #
@@ -36,6 +37,9 @@ band_row=$(awk -F'\t' -v b="$band" '$1==b' "$ROOT/bands.tsv" | head -n 1)
 IFS='	' read -r BAND SDK_VERSION MSBUILD_BRANCH WPF_BRANCH NUGET_BRANCH _ <<EOF
 $band_row
 EOF
+LIBREWPF_VERSION=$(printf '%s
+' "$band_row" | cut -f9)
+[ -n "$LIBREWPF_VERSION" ] || { echo "Column librewpf_version of band $band is empty in bands.tsv" >&2; exit 1; }
 
 step() { printf '\n==> %s\n' "$*"; }
 
@@ -141,6 +145,38 @@ mkdir -p "$SDK/dnvlf/netcore"
 for package in system.security.permissions system.drawing.common system.windows.extensions; do
 	cp -f "$NUGET/$package/$COMPAT_VERSION/lib/net10.0/"*.dll "$SDK/dnvlf/netcore/"
 done
+
+step "Assembling the WPF runtime for dnvlf run (LibreWPF $LIBREWPF_VERSION)"
+# A throwaway LibreWPF.Sdk app is built to get LibreWPF and its native libraries the way NuGet resolves
+# them. Its output, without the app itself, becomes the shared framework Dnvlf.WindowsDesktop.App, which
+# "dnvlf run" adds to the runtime of an existing .NET Framework exe.
+command -v python3 >/dev/null || { echo "python3 is needed to assemble the WPF runtime" >&2; exit 1; }
+scratch=$(mktemp -d)
+cat > "$scratch/DnvlfWpfRuntime.csproj" <<EOF
+<Project Sdk="LibreWPF.Sdk/$LIBREWPF_VERSION">
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net10.0-windows</TargetFramework>
+		<UseWPF>true</UseWPF>
+	</PropertyGroup>
+</Project>
+EOF
+cat > "$scratch/Program.cs" <<EOF
+internal static class Program
+{
+	[System.STAThread]
+	private static void Main() { }
+}
+EOF
+shim_option=
+if ! command -v cc >/dev/null; then
+	echo "No C compiler found: the Win32 stand-in libraries (user32.dll.so and others) are not built."
+	shim_option=-p:ProGpuWpfEnableWin32CompatShim=false
+fi
+"$STOCK/dotnet" build "$scratch/DnvlfWpfRuntime.csproj" -c Release -v minimal -clp:NoSummary $shim_option
+FRAMEWORK=$PREFIX/shared/Dnvlf.WindowsDesktop.App/$LIBREWPF_VERSION
+python3 "$ROOT/run/make-framework.py" "$scratch/bin/Release/net10.0-windows" DnvlfWpfRuntime "$FRAMEWORK" Dnvlf.WindowsDesktop.App
+rm -rf "$scratch"
 
 step "Installing msbvlf and dnvlf in $BIN"
 mkdir -p "$BIN"
