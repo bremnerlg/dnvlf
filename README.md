@@ -39,6 +39,20 @@ dnvlf build MyApp.sln
 
 The [MSBuild VLF README](https://github.com/bremnerlg/msbuild/blob/dnvlf/10.0.4xx/README.md) lists what it does differently from stock MSBuild.
 
+### Run
+
+`dnvlf run` starts a WPF `.exe` unchanged, on .NET with [LibreWPF](https://github.com/wieslawsoltes/wpf) as the WPF implementation:
+
+```sh
+dnvlf run MyApp.exe
+```
+
+The window opens through X11, which on a Wayland desktop means XWayland. `DNVLF_WAYLAND=1 dnvlf run MyApp.exe` makes it a native Wayland window instead. `dnvlf desktop-entry MyApp.exe` adds the app to your application menu.
+
+The folder of the exe is never written to. What the run needs goes into `~/.cache/dnvlf/`, including `<app>/missing.log`, which lists the assemblies and native libraries the app asked for and could not get.
+
+`dnvlf run` needs a few packages on top of the ones `install.sh` needs: `libvulkan1` and `mesa-vulkan-drivers` (or your graphics card's Vulkan driver), `libglfw3`, `fontconfig` and ICU (`libicu`). `install.sh` also needs `python3`, and `cc` for the Win32 stand-in libraries.
+
 ## How it works
 
 The installer fetches a stock .NET SDK, builds patched versions of MSBuild, the WPF XAML compiler and NuGet's restore tasks, and lays them over a copy of the SDK in `~/.dotnet-dnvlf`. Your own `dotnet` installation is left alone.
