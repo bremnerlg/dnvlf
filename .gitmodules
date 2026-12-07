@@ -1,0 +1,12 @@
+[submodule "msbuild"]
+	path = msbuild
+	url = https://github.com/bremnerlg/msbuild.git
+	branch = dnvlf/phase1
+[submodule "wpf"]
+	path = wpf
+	url = https://github.com/bremnerlg/wpf.git
+	branch = dnvlf/phase1
+[submodule "sdk"]
+	path = sdk
+	url = https://github.com/bremnerlg/sdk.git
+	branch = dnvlf/phase1
