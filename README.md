@@ -1,19 +1,14 @@
 # .NET Vendor Lock Free (dnvlf)
 
-dnvlf builds Windows .NET projects on Linux, unchanged, with the same result MSBuild gives on Windows. It starts with old-format .NET Framework WPF applications, the case Microsoft's Linux toolchain doesn't cover. The design, including the work to run those applications natively on Linux, is in [design.md](design.md).
+Welcome! This project exists to solve the problem of not being able to work on a .NET application without resource-intensive virtualization or running Windows natively. It is meant as a way to natively develop, run, test, and debug [WPF](https://github.com/dotnet/wpf) applications as you would on windows, except of course, on Linux. This serves to promote the freedom of the developer and ease up the grip of the Vendor Lock-In caused by WPF applications. It is the creator's honest belief that nobody should have to suffer through the nightmare of using Windows 11 and VS as a native development environment against their will.
 
-This repository ties the forks together. Each SDK band has one branch, `dnvlf/<band>`, in every fork; `bands.tsv` lists the bands, the SDK version of each and the branches to build.
+The ultimate goal of this project is such that a Linux user should be able to natively develop, compile, run, and test a .NET application exactly as they would on Windows, except with the tools and system of their choice. For now however, the main focus is getting WPF applications to play nice with Linux.
 
-| Fork (branch of the band 10.0.4xx) | dnvlf title |
-|---|---|
-| [bremnerlg/msbuild](https://github.com/bremnerlg/msbuild/tree/dnvlf/10.0.4xx) | MSBuild VLF |
-| [bremnerlg/wpf](https://github.com/bremnerlg/wpf/tree/dnvlf/10.0.4xx) | WPF VLF |
-| [bremnerlg/NuGet.Client](https://github.com/bremnerlg/NuGet.Client/tree/dnvlf/10.0.4xx) | NuGet VLF |
-| [bremnerlg/sdk](https://github.com/bremnerlg/sdk/tree/dnvlf/10.0.4xx) | .NET SDK VLF |
+You'll likely notice that the organization of this repo seems rather... empty. This is because rather than having a large monolithic repo like [dotnet](https://github.com/dotnet/dotnet), this project is script based, simply relying on an `install.sh` to pull the relevant repos for the building of this toolchain.
 
-## Installation
+## Quick start
 
-Requirements: a Linux distribution that runs the .NET SDK, plus `git`, `curl` and `bash`. ICU (`libicu`) is optional: without it, .NET runs in invariant globalization mode.
+You need Linux with `git`, `curl` and `bash`.
 
 ```sh
 git clone https://github.com/bremnerlg/dnvlf.git
@@ -21,44 +16,58 @@ cd dnvlf
 ./install.sh
 ```
 
-`install.sh` does the following:
-
-1. Reads the band from `bands.tsv` (the last row, or the one named by `DNVLF_BAND`) and installs that band's stock .NET SDK, 10.0.404 for the band 10.0.4xx, in `~/.dotnet`, if it isn't there already.
-2. Clones the band's branches of the `msbuild`, `wpf` and `nuget` forks into `.build/<band>/`.
-3. Builds MSBuild VLF, the WPF VLF XAML compiler and the NuGet VLF restore tasks from them.
-4. Downloads the .NET Framework 4.7.2 reference assemblies and `System.Resources.Extensions` from NuGet, plus the .NET packages that license providers need (`System.Security.Permissions`, `System.Drawing.Common`, `System.Windows.Extensions`).
-5. Assembles the VLF SDK in `~/.dotnet-dnvlf`: a copy of the stock SDK with all of the above laid over it.
-6. Installs the `msbvlf` and `dnvlf` commands in `~/.local/bin`.
-
-The stock SDK in `~/.dotnet` is never modified, so `dotnet` keeps working as before. Running `./install.sh` again after `git pull` rebuilds the VLF SDK.
-
-Environment variables: `DNVLF_BAND` (the band), `DNVLF_FORK_BASE` (where the forks are cloned from), `DNVLF_STOCK_DOTNET` (the stock SDK), `DNVLF_PREFIX` (the VLF SDK) and `DNVLF_BIN` (the commands).
-
-The principles that keep the patch set small are in [CONTRIBUTING.md](CONTRIBUTING.md).
-
-`~/.local/bin` has to be on `PATH`. Check the installation with:
+Make sure `~/.local/bin` is on your `PATH`, then build your project the same way you would on Windows:
 
 ```sh
-msbvlf -version
+dnvlf build MyApp.sln
 ```
 
 ## Usage
 
-- `msbvlf` takes the same arguments as `msbuild.exe` on Windows, written with `-` or `--` instead of `/`. The [MSBuild VLF README](https://github.com/bremnerlg/msbuild/blob/dnvlf/10.0.4xx/README.md#usage) covers the syntax and the differences from stock MSBuild.
-- `dnvlf` takes the same arguments as `dotnet`.
+`dnvlf` works like `dotnet`, and `msbvlf` works like `msbuild.exe`. Write switches with `-` instead of `/`:
 
 ```sh
-msbvlf MyApp/MyApp.csproj -restore -p:Configuration=Debug -m -v:minimal
-dnvlf build MyApp/MyApp.csproj
+msbvlf MyApp.csproj -restore -p:Configuration=Release -m
 ```
 
-Projects that use `packages.config` are restored automatically, as Visual Studio restores them on Windows. Packages go to the `packages` folder next to the solution being restored, so a solution whose projects point at another repository's `packages` folder needs that repository's solution restored too, exactly as on Windows:
+Projects that use `packages.config` restore on their own, just as in Visual Studio. If your projects use packages from another repository's `packages` folder, restore that repository first, as you would on Windows:
 
 ```sh
 dnvlf restore ../OtherRepo/OtherRepo.sln
 dnvlf build MyApp.sln
 ```
 
+The [MSBuild VLF README](https://github.com/bremnerlg/msbuild/blob/dnvlf/10.0.4xx/README.md) lists what it does differently from stock MSBuild.
+
+## How it works
+
+The installer fetches a stock .NET SDK, builds patched versions of MSBuild, the WPF XAML compiler and NuGet's restore tasks, and lays them over a copy of the SDK in `~/.dotnet-dnvlf`. Your own `dotnet` installation is left alone.
+
+| Fork | What it is |
+|---|---|
+| [MSBuild VLF](https://github.com/bremnerlg/msbuild/tree/dnvlf/10.0.4xx) | The build engine and the .NET Framework targets |
+| [WPF VLF](https://github.com/bremnerlg/wpf/tree/dnvlf/10.0.4xx) | The XAML compiler |
+| [NuGet VLF](https://github.com/bremnerlg/NuGet.Client/tree/dnvlf/10.0.4xx) | `packages.config` restore |
+| [.NET SDK VLF](https://github.com/bremnerlg/sdk/tree/dnvlf/10.0.4xx) | The .NET SDK |
+
+Every .NET SDK band, such as 10.0.4xx, has its own branch in each fork, and [`bands.tsv`](bands.tsv) lists them. To update, `git pull` and run `./install.sh` again.
+
+## Configuration
+
+`install.sh` reads these environment variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DNVLF_BAND` | newest band | Which row of `bands.tsv` to install |
+| `DNVLF_FORK_BASE` | `https://github.com/bremnerlg` | Where the forks are cloned from |
+| `DNVLF_STOCK_DOTNET` | `~/.dotnet` | The stock SDK to copy |
+| `DNVLF_PREFIX` | `~/.dotnet-dnvlf` | Where the VLF SDK goes |
+| `DNVLF_BIN` | `~/.local/bin` | Where `dnvlf` and `msbvlf` go |
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before sending a change. [design.md](design.md) describes the larger plan.
+
 ## License
 
-dnvlf and its forks are released under the GNU General Public License, version 3 ([LICENSE](LICENSE)). Each fork keeps its upstream license: MIT as `LICENSE-MIT.TXT` (msbuild, wpf, sdk), Apache 2.0 as `LICENSE-APACHE.txt` (NuGet.Client).
+GPL v3, see [LICENSE](LICENSE). Each fork also keeps its upstream license: MIT for msbuild, wpf and sdk, Apache 2.0 for NuGet.
