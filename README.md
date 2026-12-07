@@ -26,7 +26,7 @@ cd dnvlf
 1. Reads the band from `bands.tsv` (the last row, or the one named by `DNVLF_BAND`) and installs that band's stock .NET SDK, 10.0.404 for the band 10.0.4xx, in `~/.dotnet`, if it isn't there already.
 2. Clones the band's branches of the `msbuild`, `wpf` and `nuget` forks into `.build/<band>/`.
 3. Builds MSBuild VLF, the WPF VLF XAML compiler and the NuGet VLF restore tasks from them.
-4. Downloads the .NET Framework 4.7.2 reference assemblies and `System.Resources.Extensions` from NuGet.
+4. Downloads the .NET Framework 4.7.2 reference assemblies and `System.Resources.Extensions` from NuGet, plus the .NET packages that license providers need (`System.Security.Permissions`, `System.Drawing.Common`, `System.Windows.Extensions`).
 5. Assembles the VLF SDK in `~/.dotnet-dnvlf`: a copy of the stock SDK with all of the above laid over it.
 6. Installs the `msbvlf` and `dnvlf` commands in `~/.local/bin`.
 

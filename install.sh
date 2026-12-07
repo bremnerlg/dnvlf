@@ -17,6 +17,7 @@ set -euo pipefail
 
 SRE_VERSION=6.0.0
 REFASM_VERSION=1.0.3
+COMPAT_VERSION=10.0.0
 CONFIGURATION=Debug
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
@@ -108,6 +109,19 @@ cat > "$scratch/vlf-packages.csproj" <<EOF
 </Project>
 EOF
 "$STOCK/dotnet" restore "$scratch/vlf-packages.csproj" -v quiet
+# .NET ships these .NET Framework assemblies only as packages; license providers of
+# vendor components need them while licenses.licx files are compiled.
+cat > "$scratch/compat-packages.csproj" <<EOF
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+	<ItemGroup>
+		<PackageDownload Include="System.Security.Permissions" Version="[$COMPAT_VERSION]" />
+		<PackageDownload Include="System.Drawing.Common" Version="[$COMPAT_VERSION]" />
+		<PackageDownload Include="System.Windows.Extensions" Version="[$COMPAT_VERSION]" />
+	</ItemGroup>
+</Project>
+EOF
+"$STOCK/dotnet" restore "$scratch/compat-packages.csproj" -v quiet
 rm -rf "$scratch"
 
 step "Assembling the VLF SDK in $PREFIX"
@@ -130,6 +144,10 @@ mkdir -p "$SDK/dnvlf/ReferenceAssemblies/.NETFramework" "$SDK/dnvlf/netfx"
 cp -a "$NUGET/microsoft.netframework.referenceassemblies.net472/$REFASM_VERSION/build/.NETFramework/v4.7.2" \
 	"$SDK/dnvlf/ReferenceAssemblies/.NETFramework/"
 cp -f "$NUGET/system.resources.extensions/$SRE_VERSION/lib/net461/System.Resources.Extensions.dll" "$SDK/dnvlf/netfx/"
+mkdir -p "$SDK/dnvlf/netcore"
+for package in system.security.permissions system.drawing.common system.windows.extensions; do
+	cp -f "$NUGET/$package/$COMPAT_VERSION/lib/net10.0/"*.dll "$SDK/dnvlf/netcore/"
+done
 
 step "Installing msbvlf and dnvlf in $BIN"
 mkdir -p "$BIN"
