@@ -4,7 +4,8 @@
 #     .build/<band>/ and builds MSBuild VLF, the WPF VLF XAML compiler and the NuGet VLF
 #     restore tasks from them,
 #   - assembles the VLF SDK (a copy of a stock .NET SDK with them laid over it) in $DNVLF_PREFIX,
-#   - assembles LibreWPF as the shared framework Dnvlf.WindowsDesktop.App for "dnvlf run",
+#   - assembles the WPF runtime of "dnvlf run" (LibreWPF as the shared framework Dnvlf.WindowsDesktop.App
+#     and the startup hook) in the same SDK folder,
 #   - installs the msbvlf and dnvlf commands in $DNVLF_BIN.
 # The stock SDK is never modified. Running the script again rebuilds and replaces the VLF SDK.
 #
@@ -177,6 +178,12 @@ fi
 FRAMEWORK=$PREFIX/shared/Dnvlf.WindowsDesktop.App/$LIBREWPF_VERSION
 python3 "$ROOT/run/make-framework.py" "$scratch/bin/Release/net10.0-windows" DnvlfWpfRuntime "$FRAMEWORK" Dnvlf.WindowsDesktop.App
 rm -rf "$scratch"
+
+step "Building the startup hook of dnvlf run"
+RUN_BUILD=$BUILD_DIR/run
+"$STOCK/dotnet" build "$ROOT/run/Dnvlf.Run.Hook/Dnvlf.Run.Hook.csproj" -c Release -p:LibreWpfDir="$FRAMEWORK" \
+	--artifacts-path "$RUN_BUILD" -v minimal -clp:NoSummary
+cp -f "$RUN_BUILD/bin/Dnvlf.Run.Hook/release/Dnvlf.Run.Hook.dll" "$FRAMEWORK/"
 
 step "Installing msbvlf and dnvlf in $BIN"
 mkdir -p "$BIN"
