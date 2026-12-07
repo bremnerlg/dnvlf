@@ -2,9 +2,14 @@ name: band
 
 on:
   push:
+    paths-ignore: ['**.md']
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
+
+concurrency:
+  group: band-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   classic-wpf:
@@ -12,21 +17,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.nuget/packages
+            .build
+          key: dnvlf-${{ runner.os }}-${{ hashFiles('install.sh', 'bands.tsv') }}
+
       - name: Install dnvlf
-        run: ./install.sh
+        run: |
+          ./install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Build tests/ClassicWpf
+        working-directory: tests/ClassicWpf
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          cd tests/ClassicWpf
           dnvlf restore ClassicWpf.sln
           dnvlf build ClassicWpf.sln -v:m | tee "$RUNNER_TEMP/build.log"
           grep -q " -> " "$RUNNER_TEMP/build.log"
           ! grep -E "error|warning" "$RUNNER_TEMP/build.log"
 
       - name: Check the outputs
+        working-directory: tests/ClassicWpf
         run: |
-          cd tests/ClassicWpf
           test -f bin/Debug/ClassicWpf.exe
           test -f obj/Debug/MainWindow.baml
           grep -qa "ClassicWpf.Resources.resources" bin/Debug/ClassicWpf.exe
