@@ -1,0 +1,35 @@
+name: band
+
+on:
+  push:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  classic-wpf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dnvlf
+        run: ./install.sh
+
+      - name: Build tests/ClassicWpf
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          cd tests/ClassicWpf
+          dnvlf restore ClassicWpf.sln
+          dnvlf build ClassicWpf.sln -v:m | tee "$RUNNER_TEMP/build.log"
+          grep -q " -> " "$RUNNER_TEMP/build.log"
+          ! grep -E "error|warning" "$RUNNER_TEMP/build.log"
+
+      - name: Check the outputs
+        run: |
+          cd tests/ClassicWpf
+          test -f bin/Debug/ClassicWpf.exe
+          test -f obj/Debug/MainWindow.baml
+          grep -qa "ClassicWpf.Resources.resources" bin/Debug/ClassicWpf.exe
+          grep -qa "ClassicWpf.g.resources" bin/Debug/ClassicWpf.exe
+          grep -qa "AsJson" bin/Debug/ClassicWpf.exe
+          test -f bin/Debug/Newtonsoft.Json.dll
