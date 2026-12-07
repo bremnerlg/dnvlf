@@ -8,6 +8,7 @@ This repository ties the forks together:
 |---|---|---|
 | `msbuild` | [bremnerlg/msbuild](https://github.com/bremnerlg/msbuild/tree/dnvlf/phase1) | MSBuild VLF |
 | `wpf` | [bremnerlg/wpf](https://github.com/bremnerlg/wpf/tree/dnvlf/phase1) | WPF VLF |
+| `nuget` | [bremnerlg/NuGet.Client](https://github.com/bremnerlg/NuGet.Client/tree/dnvlf/phase1) | NuGet VLF |
 | `sdk` | [bremnerlg/sdk](https://github.com/bremnerlg/sdk/tree/dnvlf/phase1) | .NET SDK VLF |
 
 ## Installation
@@ -23,8 +24,8 @@ cd dnvlf
 `install.sh` does the following:
 
 1. Installs the stock .NET SDK 10.0.404 in `~/.dotnet`, if it isn't there already.
-2. Fetches the `msbuild` and `wpf` forks as submodules.
-3. Builds MSBuild VLF and the WPF VLF XAML compiler from them.
+2. Fetches the `msbuild`, `wpf` and `nuget` forks as submodules.
+3. Builds MSBuild VLF, the WPF VLF XAML compiler and the NuGet VLF restore tasks from them.
 4. Downloads the .NET Framework 4.7.2 reference assemblies and `System.Resources.Extensions` from NuGet.
 5. Assembles the VLF SDK in `~/.dotnet-dnvlf`: a copy of the stock SDK with all of the above laid over it.
 6. Installs the `msbvlf` and `dnvlf` commands in `~/.local/bin`.
@@ -49,6 +50,13 @@ msbvlf MyApp/MyApp.csproj -restore -p:Configuration=Debug -m -v:minimal
 dnvlf build MyApp/MyApp.csproj
 ```
 
+Projects that use `packages.config` are restored automatically, as Visual Studio restores them on Windows. Packages go to the `packages` folder next to the solution being restored, so a solution whose projects point at another repository's `packages` folder needs that repository's solution restored too, exactly as on Windows:
+
+```sh
+dnvlf restore ../OtherRepo/OtherRepo.sln
+dnvlf build MyApp.sln
+```
+
 ## License
 
-dnvlf and its forks are released under the GNU General Public License, version 3 ([LICENSE](LICENSE)). Each fork keeps Microsoft's upstream MIT license as `LICENSE-MIT.TXT`.
+dnvlf and its forks are released under the GNU General Public License, version 3 ([LICENSE](LICENSE)). Each fork keeps its upstream license: MIT as `LICENSE-MIT.TXT` (msbuild, wpf, sdk), Apache 2.0 as `LICENSE-APACHE.txt` (NuGet.Client).

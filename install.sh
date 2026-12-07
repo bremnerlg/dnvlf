@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Installs the .NET Vendor Lock Free toolchain for the current user:
-#   - builds MSBuild VLF and the WPF VLF XAML compiler from the msbuild and wpf submodules,
-#   - assembles the VLF SDK (a copy of a stock .NET SDK with both laid over it) in $DNVLF_PREFIX,
+#   - builds MSBuild VLF, the WPF VLF XAML compiler and the NuGet VLF restore tasks from the
+#     msbuild, wpf and nuget submodules,
+#   - assembles the VLF SDK (a copy of a stock .NET SDK with them laid over it) in $DNVLF_PREFIX,
 #   - installs the msbvlf and dnvlf commands in $DNVLF_BIN.
 # The stock SDK is never modified. Running the script again rebuilds and replaces the VLF SDK.
 #
@@ -43,8 +44,8 @@ if [ ! -d "$STOCK/sdk/$SDK_VERSION" ]; then
 fi
 "$STOCK/dotnet" --list-sdks | grep -q "^$SDK_VERSION " || { echo "SDK $SDK_VERSION missing in $STOCK" >&2; exit 1; }
 
-step "Fetching the msbuild and wpf forks"
-git -C "$ROOT" submodule update --init --depth 1 msbuild wpf
+step "Fetching the msbuild, wpf and nuget forks"
+git -C "$ROOT" submodule update --init --depth 1 msbuild wpf nuget
 
 step "Building MSBuild VLF (msbuild)"
 MSB=$ROOT/msbuild
@@ -60,6 +61,11 @@ step "Building the WPF VLF XAML compiler (wpf)"
 PBT_PROJECT=$ROOT/wpf/src/Microsoft.DotNet.Wpf/src/PresentationBuildTasks/PresentationBuildTasks.csproj
 "$STOCK/dotnet" build "$PBT_PROJECT" -c "$CONFIGURATION" -p:TargetFrameworks=net10.0 -v minimal -clp:NoSummary
 PBT_OUT=$ROOT/wpf/artifacts/bin/PresentationBuildTasks/$CONFIGURATION/net10.0
+
+step "Building NuGet VLF restore tasks (nuget)"
+NUGET_TASKS_PROJECT=$ROOT/nuget/src/NuGet.Core/NuGet.Build.Tasks/NuGet.Build.Tasks.csproj
+"$STOCK/dotnet" build "$NUGET_TASKS_PROJECT" -c "$CONFIGURATION" -v minimal -clp:NoSummary
+NUGET_TASKS_OUT=$ROOT/nuget/artifacts/NuGet.Build.Tasks/bin/$CONFIGURATION/net10.0
 
 step "Downloading the .NET Framework support packages"
 scratch=$(mktemp -d)
@@ -89,6 +95,7 @@ cp -f "$MSB/src/Tasks/Microsoft.Common.CurrentVersion.targets" \
 	"$MSB/src/Tasks/Microsoft.NETFramework.CurrentVersion.targets" \
 	"$MSB/src/Tasks/Microsoft.WinFx.targets" "$SDK/"
 cp -f "$PBT_OUT/PresentationBuildTasks.dll" "$SDK/Sdks/Microsoft.NET.Sdk.WindowsDesktop/tools/net10.0/"
+cp -f "$NUGET_TASKS_OUT"/NuGet.*.dll "$NUGET_TASKS_OUT/NuGet.targets" "$SDK/"
 
 mkdir -p "$SDK/dnvlf/ReferenceAssemblies/.NETFramework" "$SDK/dnvlf/netfx"
 cp -a "$NUGET/microsoft.netframework.referenceassemblies.net472/$REFASM_VERSION/build/.NETFramework/v4.7.2" \

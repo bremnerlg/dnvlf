@@ -24,7 +24,7 @@ Every project that dnvlf alters carries the `vlf` suffix ("Vendor Lock Free") in
 | MSBuild | MSBuild VLF | `msbvlf` | `bremnerlg/msbuild` |
 | WPF | WPF VLF | (none: a library and the XAML compiler) | `bremnerlg/wpf` |
 | .NET SDK | .NET SDK VLF | driven by `dnvlf` | `bremnerlg/sdk` |
-| NuGet | NuGet VLF | `nugetvlf` | `bremnerlg/NuGet.Client` (made when module B1 needs it) |
+| NuGet | NuGet VLF | `nugetvlf` | `bremnerlg/NuGet.Client` |
 | System.Drawing | System.Drawing VLF | (none: a library) | made when module R2 needs it |
 
 - `msbvlf` takes the same arguments as `msbuild` on Windows, in Unix or GNU syntax (`-p:Configuration=Debug`, `--target:Build`).
@@ -112,7 +112,8 @@ These modules make old-format WPF projects compile on Linux at all. Each one fix
 - *What:*
 	- `msbvlf -restore` restores `packages.config` projects, as `msbuild -restore -p:RestorePackagesConfig=true` does on Windows.
 	- `dnvlf build` restores them before building, as Visual Studio does.
-	- If NuGet's existing packages.config restore works under .NET MSBuild, this module only switches it on by default. Otherwise the fix goes into NuGet VLF.
+	- Upstream NuGet compiles its packages.config restore (`NuGet.PackageManagement`) only into the .NET Framework build of its MSBuild tasks. NuGet VLF compiles the same code into the .NET build and turns `RestorePackagesConfig` on by default when MSBuild runs on .NET.
+	- Packages go to the `packages` folder next to the solution, as on Windows.
 - *Done when:* a fresh clone with no `packages/` folders builds with one command.
 
 ### B2. License compiler for `licenses.licx` (MSBuild VLF)
@@ -291,4 +292,4 @@ Clipboard and drag-and-drop, input methods, accessibility (UI Automation to AT-S
 
 ## License
 
-dnvlf and its forks are released under the GNU General Public License, version 3 (see `LICENSE`). The forks are built on Microsoft's MIT-licensed repositories, so each fork keeps the upstream MIT license as `LICENSE-MIT.TXT`.
+dnvlf and its forks are released under the GNU General Public License, version 3 (see `LICENSE`). The forks are built on Microsoft's and the .NET Foundation's MIT- and Apache-licensed repositories, so each fork keeps its upstream license: MIT as `LICENSE-MIT.TXT`, Apache 2.0 as `LICENSE-APACHE.txt` for NuGet.
