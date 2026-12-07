@@ -1,4 +1,4 @@
-# .NET Vendor Lock Free (dnvlf)
+# .NET Vendor Lock-In Free (dnvlf)
 
 Welcome! This project exists to solve the problem of not being able to work on a .NET application without resource-intensive virtualization or running Windows natively. dnvlf is meant as a way to natively develop, run, test, and debug [WPF](https://github.com/dotnet/wpf) applications as you would on windows, except of course, on Linux. This serves to promote the freedom of the developer and ease up the grip of the Vendor Lock-In caused by WPF applications. It is the creator's honest belief that nobody should have to suffer through the nightmare of using Windows 11 and VS as a native development environment against their will.
 
