@@ -186,10 +186,22 @@ step "Building the startup hook and the launcher of dnvlf run"
 RUN_BUILD=$BUILD_DIR/run
 "$STOCK/dotnet" build "$ROOT/run/Dnvlf.Run.Hook/Dnvlf.Run.Hook.csproj" -c Release -p:LibreWpfDir="$FRAMEWORK" \
 	--artifacts-path "$RUN_BUILD" -v minimal -clp:NoSummary
-cp -f "$RUN_BUILD/bin/Dnvlf.Run.Hook/release/Dnvlf.Run.Hook.dll" "$FRAMEWORK/"
+# The hook resolves MonoMod and Mono.Cecil from its own folder (see HookAssemblies.cs).
+cp -f "$RUN_BUILD/bin/Dnvlf.Run.Hook/release/"*.dll "$FRAMEWORK/"
 "$STOCK/dotnet" build "$ROOT/run/Dnvlf.Run/Dnvlf.Run.csproj" -c Release --artifacts-path "$RUN_BUILD" -v minimal -clp:NoSummary
 mkdir -p "$SDK/dnvlf/run"
 cp -f "$RUN_BUILD/bin/Dnvlf.Run/release/"* "$SDK/dnvlf/run/"
+
+step "Building the compatibility shims"
+SHIMS=$FRAMEWORK/shims
+mkdir -p "$SHIMS"
+if command -v cc >/dev/null; then
+	cc -shared -fPIC -O2 -o "$SHIMS/libhaspabsent.so" "$ROOT/run/shims/haspabsent.c"
+else
+	echo "No C compiler found: libhaspabsent.so is not built." >&2
+fi
+"$STOCK/dotnet" build "$ROOT/run/shims/webext/WebExt.csproj" -c Release --artifacts-path "$BUILD_DIR/shims" -v minimal -clp:NoSummary
+cp -f "$BUILD_DIR/shims/bin/WebExt/release/System.Web.Extensions.dll" "$SHIMS/"
 
 step "Installing the fonts and the font configuration"
 # Selawik (SIL Open Font License 1.1) has the metrics of Segoe UI, the default font of WPF. Without it

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using Dnvlf.Compat;
 using Dnvlf.Run.Hook;
 
 /// <summary>
@@ -7,17 +9,32 @@ using Dnvlf.Run.Hook;
 internal class StartupHook
 {
     /// <summary>
-    /// Prepares the process for a .NET Framework WPF exe running on LibreWPF: registers the portable
-    /// window host, installs the binding redirects of the exe's .config file, starts the log of
-    /// assemblies and native libraries that cannot be found and, when DNVLF_EXIT_AFTER_RENDER is set,
-    /// arranges the render marker and the exit of the app for tests.
+    /// Prepares the process for a .NET Framework WPF exe running on LibreWPF: resolves the hook's own
+    /// dependencies, registers the portable window host, installs the binding redirects of the exe's
+    /// .config file, makes the app's own assemblies and native libraries visible, starts the
+    /// diagnostic logs, and installs the compatibility patches.
     /// </summary>
     public static void Initialize()
     {
         string appPath = AppInfo.GetAppPath();
+        HookAssemblies.Install();
         LibreWpfRegistration.Register();
         BindingRedirects.Install(appPath);
+        AppAssemblyResolver.Install(appPath);
         MissingLog.Install(appPath);
+        ExceptionLog.Install();
+        InstallCompatPatches();
         ExitAfterRender.Install(appPath);
+    }
+
+    /// <summary>
+    /// Installs the MonoMod-based patches. Kept out of line so the runtime compiles this method, and
+    /// resolves its MonoMod references, only after <see cref="HookAssemblies.Install"/> has registered
+    /// the resolver for them.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void InstallCompatPatches()
+    {
+        CompatPatches.InstallAll();
     }
 }

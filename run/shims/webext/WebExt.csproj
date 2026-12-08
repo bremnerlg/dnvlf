@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+        A minimal System.Web.Extensions for .NET Framework apps that use JavaScriptSerializer.
+        It is not Microsoft's assembly and contains no Microsoft code. It is delay-signed with
+        Microsoft's public key only so the assembly identity (version 4.0.0.0 and the public key
+        token) matches the reference in the app; the app's binder then accepts it. Set
+        DNVLF_NO_IDENTITY_SHIMS=1 to keep the hook from loading it.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <AssemblyName>System.Web.Extensions</AssemblyName>
+        <RootNamespace>System.Web.Script.Serialization</RootNamespace>
+        <AssemblyVersion>4.0.0.0</AssemblyVersion>
+        <FileVersion>4.0.0.0</FileVersion>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+        <SignAssembly>true</SignAssembly>
+        <DelaySign>true</DelaySign>
+        <AssemblyOriginatorKeyFile>msft-public.snk</AssemblyOriginatorKeyFile>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    </PropertyGroup>
+</Project>

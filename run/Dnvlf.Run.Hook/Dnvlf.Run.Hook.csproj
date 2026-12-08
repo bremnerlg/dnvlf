@@ -13,8 +13,10 @@
         <EnableWindowsTargeting>true</EnableWindowsTargeting>
         <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     </PropertyGroup>
     <ItemGroup>
+        <PackageReference Include="MonoMod.RuntimeDetour" Version="25.3.6" />
         <Reference Include="PresentationFramework"><HintPath>$(LibreWpfDir)/PresentationFramework.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="PresentationCore"><HintPath>$(LibreWpfDir)/PresentationCore.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="WindowsBase"><HintPath>$(LibreWpfDir)/WindowsBase.dll</HintPath><Private>false</Private></Reference>
