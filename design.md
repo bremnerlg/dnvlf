@@ -1,4 +1,4 @@
-# .NET Vendor Lock Free (dnvlf): design
+# .NET Vendor Lock-In Free (dnvlf): design
 
 ## Purpose
 
@@ -16,11 +16,11 @@ dnvlf is a set of forks of the .NET toolchain that remove those Windows-only ass
 
 ## Naming
 
-Every project that dnvlf alters carries the `vlf` suffix ("Vendor Lock Free") in its title and in its command.
+Every project that dnvlf alters carries the `vlf` suffix ("Vendor Lock-In Free") in its title and in its command.
 
 | Upstream | dnvlf title | Command | Fork |
 |---|---|---|---|
-| .NET (the whole toolchain) | .NET Vendor Lock Free | `dnvlf` | this repository |
+| .NET (the whole toolchain) | .NET Vendor Lock-In Free | `dnvlf` | this repository |
 | MSBuild | MSBuild VLF | `msbvlf` | `bremnerlg/msbuild` |
 | WPF | WPF VLF | (none: a library and the XAML compiler) | `bremnerlg/wpf` |
 | .NET SDK | .NET SDK VLF | driven by `dnvlf` | `bremnerlg/sdk` |

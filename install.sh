@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the .NET Vendor Lock Free toolchain for the current user:
+# Installs the .NET Vendor Lock-In Free toolchain for the current user:
 #   - clones the msbuild, wpf and nuget forks of the chosen SDK band (see bands.tsv) into
 #     .build/<band>/ and builds MSBuild VLF, the WPF VLF XAML compiler and the NuGet VLF
 #     restore tasks from them,
@@ -229,7 +229,7 @@ step "Installing msbvlf and dnvlf in $BIN"
 mkdir -p "$BIN"
 cat > "$BIN/dnvlf" <<EOF
 #!/bin/sh
-# .NET Vendor Lock Free: runs the VLF SDK in $PREFIX.
+# .NET Vendor Lock-In Free: runs the VLF SDK in $PREFIX.
 $(declare -f has_icu)
 if ! has_icu; then
 	export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
