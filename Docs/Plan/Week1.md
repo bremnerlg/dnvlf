@@ -24,10 +24,10 @@ edit-build-run-debug loop exist.
 |---|---|---|
 | The MyPod solution builds, unmodified, on Debian (WSL) | a full-solution build logs 0 errors, 93 warnings, 66 s, 5 outputs | proven |
 | The build is close to Windows parity | only unresolved reference is `FluentFTP 48.0.3.0` (MSB3245); 46 MSB3277 conflicts | nearly |
-| MyPod runs to the window tree | a recorded run reaches `EventListenerDecorator.Attach` in the DevExpress Bars scope setup | proven |
-| The stop is WinForms, at one call site | the failure is `FileNotFoundException` for `System.Windows.Forms, Version=4.0.0.0` at the `Application.AddMessageFilter` call | proven |
-| The run layout is reproducible from `install.sh` | `install.sh` was not run end to end after the merge; `~/.dotnet-dnvlf` was patched by hand | not proven |
-| It works on native Debian and Arch | all runs are WSLg, with nested KWin and the `unshare` overlay | not proven |
+| MyPod opens its main window | on native Arch from a clean `install.sh`: the main window with its ribbon, device panel and profile settings, no unhandled exception, every compatibility fallback in `compat.log` | proven |
+| WinForms resolves through LibreWinForms | LibreWinForms restored with LibreWPF into the framework; `System.Private.Windows.Core` resolves to 11.0.0.0 for both, `Accessibility` keeps `b03f5f7f11d50a3a` | proven |
+| The run layout is reproducible from `install.sh` | `install.sh` from clean on WSL Debian 13 and native Arch; the MyPod run above uses no hand patch | proven |
+| It works on native Debian and Arch | Arch (Omarchy, a Hyper-V guest, software Vulkan through lavapipe): builds with 0 errors and opens the main window, without the `unshare` overlay. Native Debian is not run | Arch proven |
 | It is debuggable | no portable PDBs, no attach, no wait-for-debugger switch | absent |
 | The unit tests run on Linux | `MyPodUnitTesting.exe` is a net472 console app; it builds but cannot start | absent |
 
