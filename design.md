@@ -151,13 +151,13 @@ Reference assemblies and facades for net20 through net481, all in the Developer 
 ### B6. Build events and `Exec` (MSBuild VLF)
 
 - *Why:* pre-build and post-build events, and `<Exec>` commands, are written for `cmd.exe`: `copy`, `xcopy`, `if exist`, `%VAR%`, backslash paths.
-- *What:* on Linux, Windows commands run through a small `cmd` interpreter that covers:
-	- the common built-in commands
-	- variable expansion
-	- path translation
-	- `errorlevel`
-	
-	Unix commands still run through `/bin/sh`.
+- *What:* off Windows, `Exec` translates a command in `cmd` syntax into a `/bin/sh` script before running it (`DnvlfCmdScript` in the msbuild fork):
+	- A command is `cmd` syntax when a line uses something only `cmd` has: a leading `@` or `::`, a `cmd`-only command (`copy`, `xcopy`, `del`, `md`, `rd`, `move`, `ren`, `rem`, `call`, `goto`, …), `if exist`/`if not`/`if "a"=="b"`, `set NAME=value`, `exit /b`, `cd /d`, `for %%x`, `echo off` or `echo.`, or `mkdir`/`rmdir` with `/s` or a backslash path. Other commands run through `/bin/sh` unchanged.
+	- Built-in commands: `copy`, `xcopy` (`/S`, `/E`, `/I`), `del`/`erase` (`/S`), `md`/`mkdir`, `rd`/`rmdir` (`/S`), `move`, `ren`, `type`, `echo`, `set` (`/A`), `cd`/`chdir`, `pushd`, `popd`, `exit`, `goto :eof`, `call`, `where`.
+	- `if exist`, `if errorlevel`, `if defined` and comparisons (`==`, `EQU` … `GEQ`, `/I`, `not`); `for`, `for /D` and `for /L`; blocks in parentheses over several lines, with `else`.
+	- Variables: `%NAME%` (case-insensitive), `%%x` and its `~` modifiers (`f`, `d`, `p`, `n`, `x`), `%ERRORLEVEL%`, `%CD%`. Backslash paths become `/` paths; wildcards still match files; `nul` is `/dev/null`.
+	- A construct with no translation (`goto label`, `for /F`, `call x.bat`, …) stops the script with `error DNVLF0001` naming it, so the build fails with the reason.
+	- `DNVLF_CMD_TRANSLATION=0` turns the translation off.
 
 ### B7. Tasks that only run on .NET Framework (MSBuild VLF)
 
