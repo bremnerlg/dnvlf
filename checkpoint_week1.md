@@ -241,7 +241,7 @@ test `tests/build/edge-matrix.sh` builds E1 to E5 and E8 and checks each result.
 | E4 | Old-format Visual Basic WPF with a culture resx | CS0246/CS0518 in the satellite compile | Builds, satellite produced (`f785f88c1`) | P1, fixed |
 | E5 | `PreBuildEvent`/`PostBuildEvent` in `cmd` syntax (`if not exist`, `mkdir`, `copy /Y`, `xcopy`, `for %%f`, `if`/`else` blocks) | MSB3073, exit code 2 from `/bin/sh` | Runs (`f926b6d1e`, design B6) | P2, fixed |
 | E6 | References whose dependencies Windows finds in registry folders (`AssemblyFolders`, Primary Interop Assemblies) | Dependency silently missing (F9) | Unchanged | P2, task 11 |
-| E7 | Old-format WPF for .NET Framework 3.5 | MC1000: `Known type value 275='IAddChildInternal' is not a valid known type` | Unchanged: the .NET XAML compiler's known-type table does not match WPF 3.x | P3, task 14 |
+| E7 | Old-format WPF for .NET Framework 3.5 | MC1000: `Known type value 275='IAddChildInternal' is not a valid known type` | Unchanged: the .NET XAML compiler's known-type table does not match WPF 3.x | P3, backlog |
 | E8 | Old-format WPF 4.7.2 and 4.6.1 to 4.8.1, WinForms, `ApplicationIcon` with `ApplicationManifest`, `.snk` signing, SDK-style `net48` WPF | Build | Build | none |
 
 Not in the matrix, from design module B7 and B9 and `TARGET_PROBLEMS.MD`: `<COMReference>`, `.pfx` signing
@@ -281,11 +281,10 @@ preserialized resources.
 | 8 | Fix satellite assemblies of non-SDK projects in MSBuild VLF (F2) | done, push pending | WSL |
 | 9 | Windows reference build of the snapshot with `msbuild`, compared with the `msbvlf` output (module B4) | done | Windows |
 | 10 | Build events in `cmd` syntax (E5, design B6) | done, push pending | WSL |
-| 11 | Dependencies from registry folders (E6, F9): at least a warning naming the missing dependency | pending | WSL |
+| 11 | Dependencies from registry folders (E6, F9): at least a warning naming the missing dependency | in progress | WSL |
 | 12 | A culture resx without ICU (F7): fail or warn instead of embedding it as neutral | done: stop without ICU | WSL |
 | 13 | The edge matrix (F8) as a public test with expected results, run by CI | done | WSL |
-| 14 | WPF 3.x XAML (E7) | pending, lowest priority | WSL |
-| 15 | Push the msbuild fork's `dnvlf/10.0.4xx` and dnvlf `mid-work/week1-arch` | pushed up to `5d491354c` and `233e4cb`; later commits pending | WSL |
+| 15 | Push the msbuild fork's `dnvlf/10.0.4xx` and dnvlf `mid-work/week1-arch` | done: `f926b6d1e` and `686c987` | WSL |
 
 ### Task 7: the differences between the hand-patched prefix and `install.sh`
 
@@ -302,11 +301,19 @@ preserialized resources.
 
 Nothing needs carrying into a fork or `install.sh`.
 
+### Backlog: nice to have
+
+Work that no known project needs, taken up when nothing above is open.
+
+| Item | Why it waits |
+|---|---|
+| WPF 3.x XAML (E7): build old-format WPF for .NET Framework 3.5 | Needs the XAML compiler's WPF 3.x known-type table; no EZM project targets 3.5 |
+
 ## Next steps
 
 ### On WSL
 
-Task 15, then tasks 11 and 14. Rebuild the edge matrix after each fix:
+Task 11. Rebuild the edge matrix after each fix:
 `tests/build/edge-matrix.sh <folder>`, results in `<folder>/results.tsv`.
 
 ### Then, on Arch
