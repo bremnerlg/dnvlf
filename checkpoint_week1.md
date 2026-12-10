@@ -12,7 +12,7 @@ The work continues in two places:
 
 ## Resume here
 
-1. The msbuild fork's `dnvlf/10.0.4xx` must hold `f926b6d1e` (B6) on GitHub before any `install.sh` run:
+1. The msbuild fork's `dnvlf/10.0.4xx` must hold `8fc361cec` (E6) on GitHub before any `install.sh` run:
    `install.sh` clones the forks from GitHub, so unpushed fork commits are not in the SDK it assembles.
 2. Pull dnvlf `mid-work/week1-arch`.
 3. On Arch, `DOTNET_SYSTEM_NET_DISABLEIPV6=1 ./install.sh`, then confirm task 1 and continue with tasks 2, 3
@@ -66,6 +66,8 @@ Fixes follow CONTRIBUTING:
 | msbuild fork: cmd.exe build events and Exec commands run through a `/bin/sh` translation (B6, E5) | `f926b6d1e` | 44 unit tests of `DnvlfCmdScript_Tests` pass, 13 of them running translated scripts or `Exec` with `/bin/sh`; the build-event project of the edge matrix runs its pre- and post-build events; the snapshot still builds with 0 errors and 93 warnings |
 | design.md describes B6 as built | `a996f2a` | |
 | The edge matrix as a public test, run by CI (`tests/build/edge-matrix.sh`) | `8397c40` | 17 projects pass on WSL; with `DNVLF_CMD_TRANSLATION=0` it fails on the build-event project, as it should |
+| msbuild fork: warning `DNVLF0002` for a missing dependency that Visual Studio supplies on Windows (E6) | `8fc361cec` | 9 unit tests of `DnvlfVisualStudioAssemblies_Tests` pass (53 dnvlf tests in all); MyPod snapshot as in F9 |
+| `install.sh` writes `AssemblyFolders.config` for `~/.local/share/dnvlf/assembly-folders/`; README, design B4; edge-matrix project `old-wpf-vs-dependency` expects `DNVLF0002` | `e6536f9` | 18 projects pass; without `AssemblyFolders.config` the new project fails with "no DNVLF0002 warning", as it should |
 
 The msbuild fork commits are on the local `dnvlf/10.0.4xx` branch of `~/source/dnvlf-workspace/msbuild` (WSL)
 until they are pushed.
@@ -240,7 +242,7 @@ test `tests/build/edge-matrix.sh` builds E1 to E5 and E8 and checks each result.
 | E3 | Old-format WPF for .NET Framework 4.0 and 4.5, and `ToolsVersion="4.0"` with `$(MSBuildBinPath)` imports | MSB3274/MSB3258 for the automatic `System.Resources.Extensions` reference | 0 warnings (`5d491354c`) | P1, fixed |
 | E4 | Old-format Visual Basic WPF with a culture resx | CS0246/CS0518 in the satellite compile | Builds, satellite produced (`f785f88c1`) | P1, fixed |
 | E5 | `PreBuildEvent`/`PostBuildEvent` in `cmd` syntax (`if not exist`, `mkdir`, `copy /Y`, `xcopy`, `for %%f`, `if`/`else` blocks) | MSB3073, exit code 2 from `/bin/sh` | Runs (`f926b6d1e`, design B6) | P2, fixed |
-| E6 | References whose dependencies Windows finds in registry folders (`AssemblyFolders`, Primary Interop Assemblies) | Dependency silently missing (F9) | Unchanged | P2, task 11 |
+| E6 | References whose dependencies Windows finds in registry folders (`AssemblyFolders`, Primary Interop Assemblies) | Dependency silently missing (F9) | Warning `DNVLF0002`, and found from `~/.local/share/dnvlf/assembly-folders/` (`8fc361cec`) | P2, fixed |
 | E7 | Old-format WPF for .NET Framework 3.5 | MC1000: `Known type value 275='IAddChildInternal' is not a valid known type` | Unchanged: the .NET XAML compiler's known-type table does not match WPF 3.x | P3, backlog |
 | E8 | Old-format WPF 4.7.2 and 4.6.1 to 4.8.1, WinForms, `ApplicationIcon` with `ApplicationManifest`, `.snk` signing, SDK-style `net48` WPF | Build | Build | none |
 
@@ -248,12 +250,36 @@ Not in the matrix, from design module B7 and B9 and `TARGET_PROBLEMS.MD`: `<COMR
 keys, ClickOnce publishing, `sgen`, T4 templates and C++/CLI. The EZM fixtures use none of them, nor
 E5 to E7 (their only `PostBuildEvent` is empty).
 
-### F9. Dependencies from Windows registry folders are silently missing
+### F9. Dependencies from Visual Studio's assembly folders are silently missing (fixed)
 
-`DevExpress.ExpressApp.HtmlPropertyEditor.Win.v22.1.dll` depends on `Microsoft.mshtml`. On Windows,
-ResolveAssemblyReference finds it in Visual Studio's `Primary Interop Assemblies` folder and copies it to
-`EZMetrology\bin\Debug`. On Linux it is absent from the output, with no warning. MyPod needs it only if
-that DevExpress editor is loaded.
+`DevExpress.ExpressApp.HtmlPropertyEditor.Win.v22.1.dll` depends on `Microsoft.mshtml` 7.0.3300.0. On
+Windows, ResolveAssemblyReference finds it through the search path
+`{AssemblyFoldersFromConfig:...\MSBuild\Current\Bin\AssemblyFolders.config}`, Visual Studio's file that
+lists `Common7\IDE\PublicAssemblies` and `Common7\IDE\ReferenceAssemblies\v2.0`, `v4.0`, `v4.5`, and copies
+it to `EZMetrology\bin\Debug`. It is not the registry: the `AssemblyFolders` registry key of this machine
+lists other folders. On Linux there was no `AssemblyFolders.config`, so the dependency was absent from the
+output with no warning. MyPod needs it only if that DevExpress editor is loaded.
+
+MyPod's detailed build log lists 53 unresolved dependencies on Linux and 52 on Windows; `Microsoft.mshtml` is
+the only one Windows resolves. The other 52, optional dependencies of DevExpress, Google, Roslyn and other
+libraries, are unresolved on both sides, so a warning for every unresolved dependency would be noise.
+Matching the names of Visual Studio's 169 assemblies alone would also warn about `System.Memory`,
+`System.Collections.Immutable` and `System.Security.Principal.Windows`, which Visual Studio holds in other
+versions; matching name and version leaves `Microsoft.mshtml` only.
+
+The fix, as chosen:
+- msbuild fork `8fc361cec`: off Windows, ResolveAssemblyReference warns `DNVLF0002` about a dependency that
+  was not found and whose name and version are those of an assembly in Visual Studio 2022's folders
+  (`DnvlfVisualStudioAssemblies`, 169 identities read from VS 2022 Community 17.14), when the search paths
+  read an `AssemblyFolders.config`, as they do on Windows.
+- dnvlf: `install.sh` writes `AssemblyFolders.config` into the SDK folder, listing
+  `~/.local/share/dnvlf/assembly-folders/` (`DNVLF_ASSEMBLY_FOLDER`), which reinstalling keeps. The README
+  says to copy such assemblies there from a Windows machine with Visual Studio.
+
+Verified on the snapshot: with the folder empty, one `DNVLF0002` for EZMetrology naming
+`Microsoft.mshtml, Version=7.0.3300.0` and `DevExpress.ExpressApp.HtmlPropertyEditor.Win.v22.1`; with VS's
+`Microsoft.mshtml.dll` in the folder, no warning and the file is copied to `EZMetrology/bin/Debug` only, as on
+Windows.
 
 ### F10. CS1998 depends on the compiler version, not on the platform
 
@@ -281,7 +307,7 @@ preserialized resources.
 | 8 | Fix satellite assemblies of non-SDK projects in MSBuild VLF (F2) | done, push pending | WSL |
 | 9 | Windows reference build of the snapshot with `msbuild`, compared with the `msbvlf` output (module B4) | done | Windows |
 | 10 | Build events in `cmd` syntax (E5, design B6) | done, push pending | WSL |
-| 11 | Dependencies from registry folders (E6, F9): at least a warning naming the missing dependency | in progress | WSL |
+| 11 | Dependencies from Visual Studio's assembly folders (E6, F9): a warning naming the missing dependency, and a folder to supply it | done, push pending | WSL |
 | 12 | A culture resx without ICU (F7): fail or warn instead of embedding it as neutral | done: stop without ICU | WSL |
 | 13 | The edge matrix (F8) as a public test with expected results, run by CI | done | WSL |
 | 15 | Push the msbuild fork's `dnvlf/10.0.4xx` and dnvlf `mid-work/week1-arch` | done: `f926b6d1e` and `686c987` | WSL |
@@ -313,7 +339,7 @@ Work that no known project needs, taken up when nothing above is open.
 
 ### On WSL
 
-Task 11. Rebuild the edge matrix after each fix:
+Push the msbuild fork (`8fc361cec`) and dnvlf, then the R phase. Rebuild the edge matrix after each fix:
 `tests/build/edge-matrix.sh <folder>`, results in `<folder>/results.tsv`.
 
 ### Then, on Arch
