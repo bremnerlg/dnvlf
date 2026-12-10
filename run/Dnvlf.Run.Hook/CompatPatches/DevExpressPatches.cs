@@ -226,7 +226,8 @@ internal static class DevExpressPatches
             Type barPopup = args.LoadedAssembly.GetType(BarPopupTypeName, true);
             MethodInfo getPopupRoot = barPopup.GetMethod(GetPopupRootName, BindingFlags.Static | BindingFlags.NonPublic);
             Type popup = getPopupRoot.GetParameters()[0].ParameterType;
-            popupRootField = popup.GetField(PopupRootField, BindingFlags.Instance | BindingFlags.NonPublic);
+            popupRootField = popup.GetField(PopupRootField, BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new MissingFieldException(popup.FullName, PopupRootField);
             popupRootHook = new Hook(getPopupRoot, new DetourGetPopupRoot(GetPopupRootDetour));
             Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + BarPopupTypeName + "." + GetPopupRootName
                 + " (reads Popup._popupRoot)");
