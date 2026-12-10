@@ -12,12 +12,13 @@ The work continues in two places:
 
 ## Resume here
 
-1. The msbuild fork's `dnvlf/10.0.4xx` must hold `8fc361cec` (E6) on GitHub before any `install.sh` run:
-   `install.sh` clones the forks from GitHub, so unpushed fork commits are not in the SDK it assembles.
-2. Pull dnvlf `mid-work/week1-arch`.
-3. On Arch, `DOTNET_SYSTEM_NET_DISABLEIPV6=1 ./install.sh`, then confirm task 1 and continue with tasks 2, 3
-   and 5 (see [Then, on Arch](#then-on-arch)).
-4. On WSL, `~/.dotnet-dnvlf.handpatched` can be deleted: task 7 accounted for every difference.
+MyPod opens its main window on native Arch from a clean `install.sh` (see
+[Results on native Arch](#results-on-native-arch-omarchy-icu-78-hyper-v-guest-software-vulkan)). The R phase continues
+from the [Next steps](#next-steps).
+
+1. Pull dnvlf `mid-work/week1-arch`, then `DOTNET_SYSTEM_NET_DISABLEIPV6=1 ./install.sh` on Arch (the variable for F5).
+2. On a machine without a GPU on the PCI bus, run `./install-deps.sh` once more: it installs lavapipe (F13).
+3. Build the snapshot (F3) with the Troubleshoot icon repair (F14), then `dnvlf run MyPod.exe`.
 
 ## The plan being carried out
 
@@ -84,19 +85,21 @@ until they are pushed.
 | ↳ Warnings by code against Windows | Identical counts for every code except CS1998 (Windows 32, WSL 0; F10) and MSB3245 for `FluentFTP 48.0.3.0` (WSL only). MSB3277: 23 on both |
 | ↳ Output folders against Windows (case-insensitive, without `.pdb`) | `MyPodUnitTesting` identical. Linux adds `System.Resources.Extensions.dll` to the other four (F11); Windows adds `Microsoft.mshtml.dll` to `EZMetrology` (F9) |
 
-### Results on native Arch (Omarchy, ICU 78, AMD GPU with RADV, Wayland)
+### Results on native Arch (Omarchy, ICU 78, Hyper-V guest, software Vulkan)
+
+The machine is a Hyper-V guest: its display is `hyperv_drm` on VMBus, with no PCI GPU and no DRM render
+node, so Vulkan runs on Mesa's lavapipe (F13). Commits `ef92537` to `825d7e8`.
 
 | Check | Result |
 |---|---|
-| `install.sh` end to end from clean | Passes with `743c700` |
-| Restore of `EZMetrology.sln`, `EZMetrology.EZAnything.sln` (snapshot fixtures, F3) | Pass: exit 0 |
-| `dnvlf build DeviceConfiguration.sln -v:m --no-incremental` (snapshot fixtures) | **Fails**: exit 1 in 13 s, 1 error (F2) |
-| ↳ `EZMetrology.dll`, `EZMetrology.EZAnything.dll` | Built |
-| ↳ MyPod | Compiles: `obj/Debug/MyPod.exe` and 92 `.baml` files exist. It stops at satellite assembly generation (F2) |
-| ↳ FirmwarePackager, MyPodTesting | Not built (the build stops first) |
-| ↳ Warnings | 86 in the projects built (WSL full solution: 93). MSB3245 for `FluentFTP 48.0.3.0`, as on WSL. 0 MSB3277 in the projects built (WSL full solution: 46) |
-| ↳ Case sensitivity | No errors from it on a case-sensitive filesystem |
-| `dnvlf run` MyPod, ClassicWpf | Not run (tasks 2 and 3) |
+| `install.sh` end to end from clean, at `825d7e8` | Passes: `msbvlf -version` prints `18.9.27.61001` |
+| `dnvlf build DeviceConfiguration.sln -v:m --no-incremental` (snapshot, task 1) | Exit 0 in 20 s: 0 errors, 94 warnings, 5 outputs, `de/MyPod.resources.dll`. The 94th warning against WSL is `DNVLF0002` for `Microsoft.mshtml` (F9): the assembly folder of this machine is empty |
+| Incremental solution build after a XAML change | 12 s |
+| ClassicWpf with `dnvlf run` and lavapipe (task 3) | Renders and exits 0. The screenshot comparison needs Xvfb (F6) |
+| MyPod with `dnvlf run` (tasks 2 and 5) | Main window with its ribbon (Device, Measurement, Profiles, View, About), device panel and profile settings; no unhandled exception in 50 s; runs until stopped |
+| ↳ `compat.log` | `DXSplashScreen.Show` not shown, `DXWindow.PatchIcon` no decoder, `GetFolderPath` mappings; no `FAILED` |
+| ↳ Bluetooth | `PlatformNotSupportedException` from InTheHand, caught by MyPod ("Please ensure your Bluetooth adapter is enabled") |
+| ↳ Licensing | No key: MyPod's own no-licence path, rechecked every 15 s |
 
 ## Findings
 
@@ -293,15 +296,59 @@ The preserialized resx route (design B0) adds a `System.Resources.Extensions` re
 without it. The difference is inherent to that route; .NET Framework needs the assembly at run time to read
 preserialized resources.
 
+### F12. The run stops of MyPod after the build, in order, and their fixes
+
+Each stop is fixed in its own commit; every fallback that differs from Windows writes a line to `compat.log`.
+
+| Stop | Cause | Fix |
+|---|---|---|
+| "Unable to create a Device ID file" in licensing | `CommonApplicationData` is `/usr/share` on Linux, not writable | `ef92537`: `~/.local/share/dnvlf/common/ProgramData`, which replaces the `unshare` overlay |
+| `System.Management` 4.0.0.0 not found in `SerialPortService` | no WMI assembly in the framework | `9772d3d`: `System.Management` 10.0.0, which throws `PlatformNotSupportedException` off Windows; MyPod catches it |
+| `System.Windows.Forms` 4.0.0.0 in `EventListenerDecorator.Attach` (the WSL stop) | no WinForms in the framework | `e58a870`: LibreWinForms, version in `bands.tsv` (F4) |
+| `NullReferenceException` in `DXWindow.PatchIcon` | LibreWPF gives a XAML icon as `BitmapFrameEncode` without a decoder | `0ee02c0`: `SmallIcon` is the icon, DevExpress's own no-frame result |
+| `EntryPointNotFoundException: GetDoubleClickTime` in `user32` | LibreWPF's stand-ins lack 53 functions the WPF side imports | `fc50773`: `run/shims/win32extra.c` |
+| `NullReferenceException` in `BarPopupBase.GetPopupRoot` | `Popup._popupRoot` is `PopupRoot`, not .NET Framework's wrapper struct | `b3f3baa`: the field's value |
+| "Cache raster policy belongs to its creating source thread" | `DXSplashScreen` runs its window on a second UI thread; GLFW delivers events on the main thread | `5bd21ab`: no splash screen |
+| `DllNotFoundException` for `UxTheme`, `User32`, `gdi32` | the runtime probes the exact spelling; the stand-ins are `<lower-case>.dll.so` | `775a6d3`: the hook resolves every spelling |
+
+### F13. Without a GPU on the PCI bus, Vulkan needs lavapipe
+
+A Hyper-V guest has no hardware Vulkan; with only `vulkan-radeon` installed, ProGPU reports "Failed to
+obtain WebGPU Adapter: No suitable adapter found". `825d7e8` makes `install-deps.sh` install the software
+renderer whenever no PCI GPU exists, whatever other drivers are installed. The runs above use
+`vulkan-swrast` 26.3.1 unpacked into a scratch folder through `VK_DRIVER_FILES`, because the host's
+`install-deps.sh` needs `sudo`; `sudo ./install-deps.sh` installs it properly.
+
+### F14. The snapshot references a Troubleshoot icon from an unpushed commit
+
+`deviceconfiguration` `deb0220d` moved `TroubleshootDrawingImage` from `MyPod/App.xaml` into the EZMetrology
+About images, but no `ezmetrology` commit on the remote defines it, so `MainWindow.xaml` line 631 fails at
+run time on every platform (XAML resolves `StaticResource` only at run time). The same holds for
+`SoftwareAdminWindow.AddActionButton`, used by `deviceconfiguration` `12fae036`. The runs above repair the
+exported snapshot only, never the clones:
+
+```sh
+git -C deviceconfiguration diff deb0220d deb0220d^ -- MyPod/App.xaml | (cd ../fixtures-401c33d/deviceconfiguration && patch -p1)
+```
+
+### F15. Differences from Windows that remain in the run
+
+- No DevExpress splash screen (F12).
+- The title-bar icon is not scaled to the small-icon size (F12).
+- Win32 functions without a default return their failure value; none is called in the runs above (no
+  `dnvlf: Win32 stand-in` line on stderr).
+- Paths built with backslashes create files whose names contain them:
+  `common/Documents/EZMetrology/MyPod\Logging\EZAnythingConsole.txt` (Week 1 plan, weeks 3 and 4).
+
 ## Task list
 
 | # | Task | Status | Machine |
 |---|---|---|---|
-| 1 | Build MyPod (snapshot fixtures, F3) with dnvlf: 0 errors and the warnings compared with WSL | done on WSL; confirm on Arch | Arch |
-| 2 | Run `MyPod.exe` with `dnvlf run` to the WinForms stop; keep `missing.log` and `compat.log` | pending | Arch |
-| 3 | Run ClassicWpf with `dnvlf run` (`tests/run/run-classicwpf.sh`, after F6) | pending | Arch |
-| 4 | Record the step 1 evidence in the "What is proven" table of `Docs/Plan/Week1.md` | pending: build rows from [the WSL results](#results-on-wsl-debian-13-icu-76-with-the-commits-above), run rows on Arch | Arch |
-| 5 | Week 1 step 2: LibreWinForms in the run framework (F4) | pending, research done | Arch |
+| 1 | Build MyPod (snapshot fixtures, F3) with dnvlf: 0 errors and the warnings compared with WSL | done on WSL and Arch | |
+| 2 | Run `MyPod.exe` with `dnvlf run` to the WinForms stop; keep `missing.log` and `compat.log` | done, and past it (F12) | Arch |
+| 3 | Run ClassicWpf with `dnvlf run` (`tests/run/run-classicwpf.sh`, after F6) | done: renders and exits 0; the screenshot comparison needs Xvfb | Arch |
+| 4 | Record the step 1 evidence in the "What is proven" table of `Docs/Plan/Week1.md` | done | |
+| 5 | Week 1 step 2: LibreWinForms in the run framework (F4) | done: `e58a870` | Arch |
 | 6 | Write this checkpoint and push | done | |
 | 7 | Keep the hand-patched WSL prefix, run `install.sh` from clean, and carry every needed difference | done: every difference is rebuild noise (below) | WSL |
 | 8 | Fix satellite assemblies of non-SDK projects in MSBuild VLF (F2) | done, push pending | WSL |
@@ -311,6 +358,10 @@ preserialized resources.
 | 12 | A culture resx without ICU (F7): fail or warn instead of embedding it as neutral | done: stop without ICU | WSL |
 | 13 | The edge matrix (F8) as a public test with expected results, run by CI | done | WSL |
 | 15 | Push the msbuild fork's `dnvlf/10.0.4xx` and dnvlf `mid-work/week1-arch` | done: `f926b6d1e` and `686c987` | WSL |
+| 16 | MyPod's main window on native Arch (F12) | done | Arch |
+| 17 | Interact with MyPod: every tab, dialog and window, with `compat.log` and the stderr reports as the work list | pending | Arch |
+| 18 | Backslash paths (F15) | pending | Arch |
+| 19 | A debugging loop: portable PDBs, `dnvlf run --debug`, a breakpoint in MyPod source (Week 1 step 5) | pending | Arch |
 
 ### Task 7: the differences between the hand-patched prefix and `install.sh`
 
@@ -337,17 +388,21 @@ Work that no known project needs, taken up when nothing above is open.
 
 ## Next steps
 
-### On WSL
+On Arch, in order:
 
-Push the msbuild fork (`8fc361cec`) and dnvlf, then the R phase. Rebuild the edge matrix after each fix:
-`tests/build/edge-matrix.sh <folder>`, results in `<folder>/results.tsv`.
+1. Task 17: open every tab, dialog and window of MyPod. Each new stop or fallback goes into F12 or F15 with
+   its commit. Watch stderr for `dnvlf: Win32 stand-in` lines: those are the functions to implement.
+2. Task 19: the debugging loop, which makes every later stop cheaper.
+3. Task 18: backslash paths.
+4. Native Debian: `install-deps.sh`, `install.sh`, the snapshot build and the run, to close the last row
+   of "What is proven".
 
-### Then, on Arch
+The dev loop used for the run work rebuilds only what changed instead of running `install.sh`:
 
-1. Pull, then run `DOTNET_SYSTEM_NET_DISABLEIPV6=1 ./install.sh` (after task 15).
-2. Confirm task 1.
-3. Work through tasks 2, 3 and 5.
-4. Finish task 4, build and run rows.
+- the startup hook: build `run/Dnvlf.Run.Hook` as `install.sh` does and copy its DLLs into the framework
+  folder;
+- the Win32 stand-ins: the `cc` line of `install.sh` and the copy to the 16 names;
+- the framework's packages: the "Assembling the WPF runtime" step with the extra `PackageReference`.
 
 ## Assembly identity reader
 
