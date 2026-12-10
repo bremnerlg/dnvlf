@@ -3,7 +3,8 @@
 # manager. Supported: Arch Linux and its derivatives (pacman), Debian and its derivatives (apt).
 #   - install.sh needs git, curl, python3, a C compiler, ICU and the libraries of the .NET runtime,
 #   - "dnvlf run" needs GLFW, the Vulkan loader, a Vulkan driver, fontconfig and a fallback font.
-# A Vulkan driver is installed only when none is present; it is chosen by the vendor of the GPU.
+# A Vulkan driver is installed only when none is present; it is chosen by the vendor of the GPU. Without a
+# GPU on the PCI bus (containers, virtual machines) it is the software renderer, lavapipe.
 # The script runs itself again with sudo when it is not run as root.
 set -euo pipefail
 
@@ -59,10 +60,18 @@ gpu_vendors() {
 }
 
 driver_packages=
-if has_vulkan_driver; then
+vendors=$(gpu_vendors)
+if [ -z "$vendors" ]; then
+	# No GPU on the PCI bus, as in a container or a virtual machine (Hyper-V shows its display on VMBus):
+	# the Mesa software renderer (lavapipe), whatever other Vulkan drivers are installed, since none of
+	# them has a device to drive.
+	case "$family" in
+		arch) driver_packages=vulkan-swrast ;;
+		debian) driver_packages=mesa-vulkan-drivers ;;
+	esac
+elif has_vulkan_driver; then
 	echo "A Vulkan driver is installed."
 else
-	vendors=$(gpu_vendors)
 	for vendor in $vendors; do
 		case "$family/$vendor" in
 			arch/amd) driver_packages="$driver_packages vulkan-radeon" ;;
@@ -71,13 +80,6 @@ else
 			*/nvidia) echo "NVIDIA GPU: install the NVIDIA driver of your distribution for Vulkan." ;;
 		esac
 	done
-	if [ -z "$driver_packages" ] && ! echo "$vendors" | grep -q nvidia; then
-		# No known GPU, as in a container or a virtual machine: the Mesa software renderer (lavapipe).
-		case "$family" in
-			arch) driver_packages=vulkan-swrast ;;
-			debian) driver_packages=mesa-vulkan-drivers ;;
-		esac
-	fi
 fi
 
 case "$family" in
