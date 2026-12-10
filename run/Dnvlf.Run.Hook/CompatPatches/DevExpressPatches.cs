@@ -35,6 +35,11 @@ namespace Dnvlf.Compat;
 /// missing, and the method dereferences the null frame. On a <c>NullReferenceException</c> the patch
 /// logs what was missing and sets <c>SmallIcon</c> to the icon itself, which is DevExpress's own
 /// result when it finds no frame. The difference from Windows is an icon that is not scaled down.
+///
+/// <c>BarPopupBase.GetPopupRoot</c>: reads <c>Popup._popupRoot</c> and unwraps it with the private
+/// <c>get_Value</c> of .NET Framework's <c>SecurityCriticalDataForSet&lt;PopupRoot&gt;</c>. In LibreWPF, as in
+/// .NET's WPF, the field is the <c>PopupRoot</c> itself and is null until the popup opens, so the unwrap
+/// dereferences null. The patch returns the field's value, the object DevExpress gets on Windows.
 /// </summary>
 internal static class DevExpressPatches
 {
@@ -92,6 +97,26 @@ internal static class DevExpressPatches
     /// <summary>The detour on <c>PatchIcon</c>; kept so it stays installed.</summary>
     private static Hook patchIconHook;
 
+    /// <summary>Type that reads the popup root of a WPF popup.</summary>
+    private const string BarPopupTypeName = "DevExpress.Xpf.Bars.BarPopupBase";
+
+    /// <summary>Method of <c>BarPopupBase</c> that reads the popup root.</summary>
+    private const string GetPopupRootName = "GetPopupRoot";
+
+    /// <summary>Private field of <c>Popup</c> that holds its <c>PopupRoot</c>.</summary>
+    private const string PopupRootField = "_popupRoot";
+
+    /// <summary>The detour on <c>GetPopupRoot</c>; kept so it stays installed.</summary>
+    private static Hook popupRootHook;
+
+    /// <summary>The <c>_popupRoot</c> field of <c>Popup</c>, read by the <c>GetPopupRoot</c> detour.</summary>
+    private static FieldInfo popupRootField;
+
+    /// <summary>Signature of the original <c>GetPopupRoot</c>.</summary>
+    private delegate object OrigGetPopupRoot(object popup);
+
+    /// <summary>Signature of the detour on <c>GetPopupRoot</c>.</summary>
+    private delegate object DetourGetPopupRoot(OrigGetPopupRoot orig, object popup);
 
 
     /// <summary>Signature of the detour on the registration methods.</summary>
@@ -173,8 +198,30 @@ internal static class DevExpressPatches
         {
             Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: DXWindow.PatchIcon: " + e);
         }
+        try
+        {
+            Type barPopup = args.LoadedAssembly.GetType(BarPopupTypeName, true);
+            MethodInfo getPopupRoot = barPopup.GetMethod(GetPopupRootName, BindingFlags.Static | BindingFlags.NonPublic);
+            Type popup = getPopupRoot.GetParameters()[0].ParameterType;
+            popupRootField = popup.GetField(PopupRootField, BindingFlags.Instance | BindingFlags.NonPublic);
+            popupRootHook = new Hook(getPopupRoot, new DetourGetPopupRoot(GetPopupRootDetour));
+            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + BarPopupTypeName + "." + GetPopupRootName
+                + " (reads Popup._popupRoot)");
+        }
+        catch (Exception e)
+        {
+            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: BarPopupBase.GetPopupRoot: " + e);
+        }
     }
 
+    /// <summary>Detour body of <c>GetPopupRoot</c>: returns the popup's <c>_popupRoot</c>.</summary>
+    /// <param name="orig">The original method (not called).</param>
+    /// <param name="popup">The popup.</param>
+    /// <returns>The popup's <c>PopupRoot</c>, or null before the popup has opened.</returns>
+    private static object GetPopupRootDetour(OrigGetPopupRoot orig, object popup)
+    {
+        return popupRootField.GetValue(popup);
+    }
 
 
     /// <summary>
