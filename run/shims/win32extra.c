@@ -1,0 +1,179 @@
+/*
+ * win32extra.c - Win32 functions that the stand-in libraries of LibreWPF.Sdk (ProGPU.Wpf.Sdk.Win32Compat.c)
+ * do not implement and that WPF applications and their control libraries call.
+ *
+ * install.sh compiles this file together with LibreWPF's source into one library and installs it under
+ * every stand-in name (user32.dll.so, kernel32.dll.so and the others), as LibreWPF.Sdk does with its own
+ * source alone. A function that LibreWPF adds later then fails the link as a duplicate symbol, which is the
+ * signal to remove it here.
+ *
+ * Each function returns what Windows returns on a desktop with one monitor, the default settings and no
+ * window of another process: a documented default where Windows has one, otherwise the documented failure
+ * value. The functions without a Windows default write one line to stderr the first time they are called,
+ * so that a gap is visible in the output of "dnvlf run" instead of silent.
+ *
+ * Build: cc -shared -fPIC -O2 -fvisibility=hidden -o user32.dll.so ProGPU.Wpf.Sdk.Win32Compat.c win32extra.c
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#define EXPORT __attribute__((visibility("default")))
+
+typedef intptr_t handle_t;
+
+/* Windows defaults (SystemParametersInfo and GetDeviceCaps on a default desktop). */
+#define DOUBLE_CLICK_TIME_MS 500
+#define DEFAULT_DPI 96
+/* The single monitor handle of LibreWPF's MonitorFromWindow and MonitorFromRect. */
+#define PRIMARY_MONITOR 1
+/* The handle Windows gives the desktop window. */
+#define DESKTOP_WINDOW 0x10010
+/* MessageBox result IDOK. */
+#define IDOK 1
+/* HRESULT E_FAIL. */
+#define E_FAIL ((int32_t)0x80004005)
+/* GetMenuItemCount failure. */
+#define MENU_ITEM_COUNT_FAILED (-1)
+
+/* Defined by LibreWPF's stand-in source, which is linked into the same library. */
+uint32_t GetCurrentThreadId(void);
+uint32_t GetCurrentProcessId(void);
+
+/* Writes "dnvlf: Win32 stand-in <name> ..." to stderr the first time the calling function runs. */
+#define REPORT_ONCE(name, result) \
+	do { \
+		static int reported; \
+		if (!reported) { \
+			reported = 1; \
+			fprintf(stderr, "dnvlf: Win32 stand-in %s returns %s\n", name, result); \
+		} \
+	} while (0)
+
+/* A function with no Windows default: logs the first call and returns the failure value. */
+#define FAILS(type, name, value, text) \
+	EXPORT type name() { REPORT_ONCE(#name, text); return value; }
+
+/* A function whose Windows result on a default desktop is a constant. */
+#define CONSTANT(type, name, value) \
+	EXPORT type name() { return value; }
+
+/* user32: defaults */
+CONSTANT(uint32_t, GetDoubleClickTime, DOUBLE_CLICK_TIME_MS)
+CONSTANT(uint32_t, GetDpiForWindow, DEFAULT_DPI)
+CONSTANT(handle_t, GetDesktopWindow, DESKTOP_WINDOW)
+CONSTANT(handle_t, MonitorFromPoint, PRIMARY_MONITOR)
+/* No key is down, no window is minimized or maximized. */
+CONSTANT(int16_t, GetAsyncKeyState, 0)
+CONSTANT(int32_t, IsIconic, 0)
+CONSTANT(int32_t, IsZoomed, 0)
+/* EnableWindow returns whether the window was disabled before. */
+CONSTANT(int32_t, EnableWindow, 0)
+/* No window of another process exists to be found. */
+CONSTANT(handle_t, FindWindow, 0)
+CONSTANT(handle_t, FindWindowA, 0)
+CONSTANT(handle_t, FindWindowW, 0)
+CONSTANT(handle_t, FindWindowEx, 0)
+CONSTANT(handle_t, FindWindowExA, 0)
+CONSTANT(handle_t, FindWindowExW, 0)
+CONSTANT(handle_t, GetDlgItem, 0)
+/* EnumThreadWindows: the callback is not called; the thread has no native windows. */
+CONSTANT(int32_t, EnumThreadWindows, 1)
+/* Requests to the window manager that succeed without an effect. */
+CONSTANT(int32_t, RedrawWindow, 1)
+CONSTANT(int32_t, SetForegroundWindow, 1)
+CONSTANT(int32_t, SetWindowPlacement, 1)
+CONSTANT(int32_t, UpdateLayeredWindow, 1)
+CONSTANT(int32_t, FillRect, 1)
+CONSTANT(int32_t, UnhookWinEvent, 1)
+
+EXPORT handle_t GetAncestor(handle_t window, uint32_t flags)
+{
+	(void)flags;
+	return window;
+}
+
+EXPORT handle_t GetLastActivePopup(handle_t window)
+{
+	return window;
+}
+
+EXPORT uint32_t GetWindowThreadProcessId(handle_t window, uint32_t *process_id)
+{
+	(void)window;
+	if (process_id)
+		*process_id = GetCurrentProcessId();
+	return GetCurrentThreadId();
+}
+
+EXPORT int32_t GetMessageTime(void)
+{
+	struct timespec now;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (int32_t)(now.tv_sec * 1000 + now.tv_nsec / 1000000);
+}
+
+/* user32: no Windows default */
+FAILS(int32_t, MessageBox, IDOK, "IDOK without showing the message")
+FAILS(int32_t, MessageBoxA, IDOK, "IDOK without showing the message")
+FAILS(int32_t, MessageBoxW, IDOK, "IDOK without showing the message")
+FAILS(int32_t, GetMenuItemCount, MENU_ITEM_COUNT_FAILED, "-1")
+FAILS(int32_t, GetWindowInfo, 0, "FALSE")
+FAILS(int32_t, GetClassInfo, 0, "FALSE")
+FAILS(int32_t, GetClassInfoA, 0, "FALSE")
+FAILS(int32_t, GetClassInfoW, 0, "FALSE")
+FAILS(handle_t, GetDCEx, 0, "NULL")
+FAILS(handle_t, LoadImage, 0, "NULL")
+FAILS(handle_t, LoadImageA, 0, "NULL")
+FAILS(handle_t, LoadImageW, 0, "NULL")
+FAILS(uint16_t, RegisterClass, 0, "0")
+FAILS(uint16_t, RegisterClassA, 0, "0")
+FAILS(uint16_t, RegisterClassW, 0, "0")
+FAILS(handle_t, SetWinEventHook, 0, "NULL")
+FAILS(int32_t, SetCursorPos, 0, "FALSE")
+FAILS(int32_t, SetWindowCompositionAttribute, 0, "FALSE")
+FAILS(int32_t, SystemParametersInfoForDpi, 0, "FALSE")
+FAILS(int32_t, TrackPopupMenu, 0, "FALSE")
+FAILS(int32_t, mouse_event, 0, "without an effect")
+
+/* gdi32 */
+FAILS(int32_t, BitBlt, 0, "FALSE")
+FAILS(handle_t, CreateCompatibleDC, 0, "NULL")
+FAILS(handle_t, CreateDIBSection, 0, "NULL")
+FAILS(int32_t, DeleteDC, 0, "FALSE")
+FAILS(int32_t, FillRgn, 0, "FALSE")
+FAILS(int32_t, GdiAlphaBlend, 0, "FALSE")
+
+/* kernel32 */
+CONSTANT(int32_t, CloseHandle, 1)
+
+EXPORT void RtlMoveMemory(void *destination, const void *source, size_t length)
+{
+	memmove(destination, source, length);
+}
+
+FAILS(handle_t, CreateFileMapping, 0, "NULL")
+FAILS(handle_t, CreateFileMappingA, 0, "NULL")
+FAILS(handle_t, CreateFileMappingW, 0, "NULL")
+FAILS(handle_t, MapViewOfFile, 0, "NULL")
+FAILS(int32_t, UnmapViewOfFile, 0, "FALSE")
+FAILS(int32_t, EscapeCommFunction, 0, "FALSE")
+FAILS(uint32_t, GetModuleFileName, 0, "0")
+FAILS(uint32_t, GetModuleFileNameA, 0, "0")
+FAILS(uint32_t, GetModuleFileNameW, 0, "0")
+
+/* dwmapi */
+FAILS(int32_t, DwmGetWindowAttribute, E_FAIL, "E_FAIL")
+
+/* shell32 */
+FAILS(handle_t, ExtractAssociatedIcon, 0, "NULL")
+FAILS(handle_t, ExtractAssociatedIconA, 0, "NULL")
+FAILS(handle_t, ExtractAssociatedIconW, 0, "NULL")
+FAILS(uint32_t, ExtractIconEx, 0, "0")
+FAILS(uint32_t, ExtractIconExA, 0, "0")
+FAILS(uint32_t, ExtractIconExW, 0, "0")
+FAILS(handle_t, SHAppBarMessage, 0, "0")
+FAILS(int32_t, SHGetStockIconInfo, E_FAIL, "E_FAIL")

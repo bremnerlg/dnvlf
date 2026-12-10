@@ -225,6 +225,16 @@ fi
 "$STOCK/dotnet" build "$scratch/DnvlfWpfRuntime.csproj" -c Release -v minimal -clp:NoSummary $shim_option
 FRAMEWORK=$PREFIX/shared/Dnvlf.WindowsDesktop.App/$LIBREWPF_VERSION
 python3 "$ROOT/run/make-framework.py" "$scratch/bin/Release/net10.0-windows" DnvlfWpfRuntime "$FRAMEWORK" Dnvlf.WindowsDesktop.App
+if [ -z "$shim_option" ]; then
+	# The Win32 stand-ins again, from LibreWPF.Sdk's source and run/shims/win32extra.c, which adds the
+	# functions LibreWPF does not implement. LibreWPF.Sdk installs one library under every name.
+	cc -shared -fPIC -O2 -fvisibility=hidden -o "$scratch/win32compat.so" \
+		"$NUGET/librewpf.sdk/$LIBREWPF_VERSION/targets/ProGPU.Wpf.Sdk.Win32Compat.c" "$ROOT/run/shims/win32extra.c"
+	for module in kernel32 user32 gdi32 dwmapi uxtheme shell32 gdiplus comdlg32; do
+		cp -f "$scratch/win32compat.so" "$FRAMEWORK/$module.dll.so"
+		cp -f "$scratch/win32compat.so" "$FRAMEWORK/lib$module.dll.so"
+	done
+fi
 rm -rf "$scratch"
 
 step "Building the startup hook and the launcher of dnvlf run"
