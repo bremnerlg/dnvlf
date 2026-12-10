@@ -22,6 +22,8 @@ SELAWIK_SHA256=3f62c51e05e3b5a1e6241cf92a371f0be2ea1183aa87b30718bbd40832a8d423
 SELAWIK_LICENSE_URL=https://raw.githubusercontent.com/microsoft/Selawik/1.01/LICENSE.txt
 SRE_VERSION=6.0.0
 REFASM_VERSION=1.0.3
+# The .NET Framework versions whose reference assemblies the VLF SDK bundles (B5).
+REFASM_FRAMEWORKS="net20 net35 net40 net45 net451 net452 net46 net461 net462 net47 net471 net472 net48 net481"
 COMPAT_VERSION=10.0.0
 CONFIGURATION=Debug
 
@@ -118,7 +120,9 @@ cat > "$scratch/vlf-packages.csproj" <<EOF
 	<PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
 	<ItemGroup>
 		<PackageDownload Include="System.Resources.Extensions" Version="[$SRE_VERSION]" />
-		<PackageDownload Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="[$REFASM_VERSION]" />
+$(for framework in $REFASM_FRAMEWORKS; do
+	printf '\t\t<PackageDownload Include="Microsoft.NETFramework.ReferenceAssemblies.%s" Version="[%s]" />\n' "$framework" "$REFASM_VERSION"
+done)
 		<PackageDownload Include="System.Security.Permissions" Version="[$COMPAT_VERSION]" />
 		<PackageDownload Include="System.Drawing.Common" Version="[$COMPAT_VERSION]" />
 		<PackageDownload Include="System.Windows.Extensions" Version="[$COMPAT_VERSION]" />
@@ -145,8 +149,12 @@ cp -f "$PBT_OUT/PresentationBuildTasks.dll" "$SDK/Sdks/Microsoft.NET.Sdk.Windows
 cp -f "$NUGET_TASKS_OUT"/NuGet.*.dll "$NUGET_TASKS_OUT/NuGet.targets" "$SDK/"
 
 mkdir -p "$SDK/dnvlf/ReferenceAssemblies/.NETFramework" "$SDK/dnvlf/netfx"
-cp -a "$NUGET/microsoft.netframework.referenceassemblies.net472/$REFASM_VERSION/build/.NETFramework/v4.7.2" \
-	"$SDK/dnvlf/ReferenceAssemblies/.NETFramework/"
+for framework in $REFASM_FRAMEWORKS; do
+	cp -a "$NUGET/microsoft.netframework.referenceassemblies.$framework/$REFASM_VERSION/build/.NETFramework/"v* \
+		"$SDK/dnvlf/ReferenceAssemblies/.NETFramework/"
+done
+# The IntelliSense files are most of each package and no build reads them; RedistList/FrameworkList.xml stays.
+find "$SDK/dnvlf/ReferenceAssemblies" -name '*.xml' ! -path '*/RedistList/*' -delete
 cp -f "$NUGET/system.resources.extensions/$SRE_VERSION/lib/net461/System.Resources.Extensions.dll" "$SDK/dnvlf/netfx/"
 mkdir -p "$SDK/dnvlf/netcore"
 for package in system.security.permissions system.drawing.common system.windows.extensions; do
