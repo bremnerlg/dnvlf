@@ -52,6 +52,7 @@
     <!-- The file on disk is Helpers\Greeting.cs: Windows ignores the case of file names, Linux does not. -->
     <Compile Include="helpers\greeting.cs" />
     <EmbeddedResource Include="Resources.resx" />
+    <EmbeddedResource Include="Resources.de.resx" />
     <None Include="packages.config" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

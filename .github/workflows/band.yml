@@ -43,6 +43,8 @@ jobs:
           test -f bin/Debug/ClassicWpf.exe
           test -f obj/Debug/MainWindow.baml
           grep -qa "ClassicWpf.Resources.resources" bin/Debug/ClassicWpf.exe
+          test -f bin/Debug/de/ClassicWpf.resources.dll
+          ! grep -qa "ClassicWpf.Resources.de.resources" bin/Debug/ClassicWpf.exe
           grep -qa "ClassicWpf.g.resources" bin/Debug/ClassicWpf.exe
           grep -qa "AsJson" bin/Debug/ClassicWpf.exe
           test -f bin/Debug/Newtonsoft.Json.dll
