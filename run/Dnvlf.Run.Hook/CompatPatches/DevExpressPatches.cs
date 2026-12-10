@@ -29,6 +29,12 @@ namespace Dnvlf.Compat;
 /// methods are made no-ops. The no-ops are not the Windows result: DevExpress's SVG converter is then
 /// not registered with the BAML parser's member table, so an SVG source given to a plain
 /// <c>Image.Source</c> is not converted by DevExpress.
+///
+/// <c>DXWindow.PatchIcon</c>: picks the frame of the window icon closest to the small-icon size from
+/// <c>BitmapFrame.Decoder.Frames</c>. Under LibreWPF the frame list of an icon set from XAML can be
+/// missing, and the method dereferences the null frame. On a <c>NullReferenceException</c> the patch
+/// logs what was missing and sets <c>SmallIcon</c> to the icon itself, which is DevExpress's own
+/// result when it finds no frame. The difference from Windows is an icon that is not scaled down.
 /// </summary>
 internal static class DevExpressPatches
 {
@@ -74,8 +80,28 @@ internal static class DevExpressPatches
     /// <summary>The IL hook on the converter's static constructor; kept so it stays installed.</summary>
     private static ILHook svgCctorHook;
 
+    /// <summary>Type of the DevExpress window.</summary>
+    private const string DxWindowTypeName = "DevExpress.Xpf.Core.DXWindow";
+
+    /// <summary>Method of <c>DXWindow</c> that derives the small icon from the window icon.</summary>
+    private const string PatchIconName = "PatchIcon";
+
+    /// <summary>Property of <c>DXWindow</c> that holds the small icon.</summary>
+    private const string SmallIconName = "SmallIcon";
+
+    /// <summary>The detour on <c>PatchIcon</c>; kept so it stays installed.</summary>
+    private static Hook patchIconHook;
+
+
+
     /// <summary>Signature of the detour on the registration methods.</summary>
     private delegate void DetourRegister(Action orig);
+
+    /// <summary>Signature of the original <c>PatchIcon</c>, with the window as the first parameter.</summary>
+    private delegate void OrigPatchIcon(object window, object newVal);
+
+    /// <summary>Signature of the detour on <c>PatchIcon</c>.</summary>
+    private delegate void DetourPatchIcon(OrigPatchIcon orig, object window, object newVal);
 
     /// <summary>Installs the theme-helper patch when the DevExpress assembly is in the app folder.</summary>
     public static void Install()
@@ -134,6 +160,45 @@ internal static class DevExpressPatches
         catch (Exception e)
         {
             Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: SvgImageSourceConverter: " + e);
+        }
+        try
+        {
+            Type window = args.LoadedAssembly.GetType(DxWindowTypeName, true);
+            MethodInfo patchIcon = window.GetMethod(PatchIconName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            patchIconHook = new Hook(patchIcon, new DetourPatchIcon(PatchIconDetour));
+            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + DxWindowTypeName + "." + PatchIconName
+                + " (no frame -> the icon itself)");
+        }
+        catch (Exception e)
+        {
+            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: DXWindow.PatchIcon: " + e);
+        }
+    }
+
+
+
+    /// <summary>
+    /// Detour body of <c>PatchIcon</c>: runs the original; when it dereferences a missing frame, logs
+    /// what was missing and sets <c>SmallIcon</c> to the icon, as DevExpress does when it finds no frame.
+    /// </summary>
+    /// <param name="orig">The original method.</param>
+    /// <param name="window">The DXWindow.</param>
+    /// <param name="newVal">The new window icon.</param>
+    private static void PatchIconDetour(OrigPatchIcon orig, object window, object newVal)
+    {
+        try
+        {
+            orig(window, newVal);
+        }
+        catch (NullReferenceException)
+        {
+            object decoder = newVal?.GetType().GetProperty("Decoder")?.GetValue(newVal);
+            object frames = decoder?.GetType().GetProperty("Frames")?.GetValue(decoder);
+            string found = decoder == null ? "no decoder" : frames == null ? "no frame list" : "frames: " + ((System.Collections.ICollection)frames).Count;
+            Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT DXWindow.PatchIcon: " + newVal?.GetType().Name + ", " + found
+                + " -> SmallIcon is the icon itself");
+            PropertyInfo smallIcon = window.GetType().GetProperty(SmallIconName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            smallIcon.SetValue(window, newVal);
         }
     }
 
