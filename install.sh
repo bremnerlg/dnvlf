@@ -91,7 +91,10 @@ MSB=$BUILD_DIR/msbuild
 # eng/common/build.sh --restore installs the repository's pinned SDK in msbuild/.dotnet and restores
 # without building (msbuild's own build.sh always builds too). Only the engine itself is built,
 # because the repository's test projects need ICU.
-"$MSB/eng/common/build.sh" --restore --configuration "$CONFIGURATION"
+# The repository restores with /warnaserror, and NuGet's audit reads a live advisory database, so a
+# new advisory for any package in the repository would fail an unchanged band. The audit is off for
+# this build only: the VLF SDK takes just the MSBuild assemblies from it, not their package dependencies.
+"$MSB/eng/common/build.sh" --restore --configuration "$CONFIGURATION" -p:NuGetAudit=false
 "$MSB/.dotnet/dotnet" build "$MSB/src/MSBuild/MSBuild.csproj" -c "$CONFIGURATION" -f net10.0 -v minimal -clp:NoSummary
 MSB_OUT=$MSB/artifacts/bin/MSBuild/$CONFIGURATION/net10.0
 
