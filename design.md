@@ -141,6 +141,7 @@ These modules make old-format WPF projects compile on Linux at all. Each one fix
 - *What:*
 	- Embedded resource names keep the case written in the project, not the disk's.
 	- Two files whose names differ only in case produce a warning, because Windows couldn't hold both.
+	- A dependency that Windows builds with Visual Studio find through Visual Studio's `AssemblyFolders.config` (`Common7\IDE\PublicAssemblies`, `Common7\IDE\ReferenceAssemblies`) and that is not found produces warning `DNVLF0002`, matched on name and version against the assemblies of those folders. `install.sh` writes an `AssemblyFolders.config` that lists one folder outside the prefix, so assemblies copied there are found and copied to the output as on Windows.
 	- A comparison tool builds one commit with MSBuild on Windows and with `msbvlf` on Linux (deterministic builds both times), then compares IL, resource names and contents, BAML, and references.
 - Every difference counts as a bug. The comparison is the regression test for every other B module.
 

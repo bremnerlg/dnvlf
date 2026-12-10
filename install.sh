@@ -31,6 +31,7 @@ ROOT=$(cd "$(dirname "$0")" && pwd)
 FORK_BASE=${DNVLF_FORK_BASE:-https://github.com/bremnerlg}
 STOCK=${DNVLF_STOCK_DOTNET:-$HOME/.dotnet}
 PREFIX=${DNVLF_PREFIX:-$HOME/.dotnet-dnvlf}
+ASSEMBLY_FOLDER=${DNVLF_ASSEMBLY_FOLDER:-${XDG_DATA_HOME:-$HOME/.local/share}/dnvlf/assembly-folders}
 BIN=${DNVLF_BIN:-$HOME/.local/bin}
 NUGET=${NUGET_PACKAGES:-$HOME/.nuget/packages}
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
@@ -161,6 +162,22 @@ done
 find "$SDK/dnvlf/ReferenceAssemblies" -name '*.xml' ! -path '*/RedistList/*' -delete
 cp -f "$NUGET/system.resources.extensions/$SRE_VERSION/lib/net461/System.Resources.Extensions.dll" "$SDK/dnvlf/netfx/"
 mkdir -p "$SDK/dnvlf/netcore"
+# Visual Studio's AssemblyFolders.config lets Windows builds resolve assemblies from Visual Studio's folders,
+# such as Microsoft.mshtml from Common7/IDE/PublicAssemblies. This one lists one folder, kept outside the prefix
+# so that reinstalling keeps what is copied into it.
+mkdir -p "$ASSEMBLY_FOLDER"
+cat > "$SDK/AssemblyFolders.config" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<AssemblyFoldersConfig>
+  <AssemblyFolders>
+    <AssemblyFolder>
+      <Name>dnvlf assembly folder</Name>
+      <FrameworkVersion>v2.0.50727</FrameworkVersion>
+      <Path>$ASSEMBLY_FOLDER/</Path>
+    </AssemblyFolder>
+  </AssemblyFolders>
+</AssemblyFoldersConfig>
+EOF
 for package in system.security.permissions system.drawing.common system.windows.extensions; do
 	cp -f "$NUGET/$package/$COMPAT_VERSION/lib/net10.0/"*.dll "$SDK/dnvlf/netcore/"
 done

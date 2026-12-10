@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # The edge matrix: small projects that each exercise one kind of Windows project (old-format WPF for every
 # .NET Framework version from 4.0, Visual Basic, WinForms, Win32 icon and manifest, strong-name signing, cmd
-# build events, SDK-style WPF and WinForms from net48 to net10.0-windows). Each is built with dnvlf and must
-# build with no error, produce its German satellite assembly, and leave what its build events make.
+# build events, a dependency that Visual Studio supplies on Windows, SDK-style WPF and WinForms from net48 to
+# net10.0-windows). Each is built with dnvlf and must build with no error, produce its German satellite
+# assembly, and leave what its build events make. The project with the Visual Studio dependency must warn
+# DNVLF0002, and no project may warn otherwise.
 # Usage: tests/build/edge-matrix.sh <output folder>. Writes <output folder>/results.tsv and exits 1 on any failure.
 set -uo pipefail
 OUT=$1
@@ -259,6 +261,36 @@ sed -i 's/ToolsVersion="15.0"/ToolsVersion="4.0"/; s/\$(MSBuildToolsPath)\\Micro
 old_wpf old-wpf-snk v4.7.2 '<SignAssembly>true</SignAssembly><AssemblyOriginatorKeyFile>key.snk</AssemblyOriginatorKeyFile>' '<None Include="key.snk" />' ""
 cp "$HERE/edge-key.snk" "$OUT/old-wpf-snk/key.snk"
 
+# A library that depends on Microsoft.mshtml 7.0.3300.0, which Windows builds with Visual Studio resolve from
+# Visual Studio's PublicAssemblies folder. The stubs are built in a hidden folder that the build loop skips.
+libs=$OUT/.libs
+mkdir -p "$libs/mshtml" "$libs/HtmlUser"
+cat > "$libs/mshtml/Microsoft.mshtml.csproj" <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyVersion>7.0.3300.0</AssemblyVersion>
+  </PropertyGroup>
+</Project>
+EOF
+echo 'namespace mshtml { public class HTMLDocument { } }' > "$libs/mshtml/HTMLDocument.cs"
+cat > "$libs/HtmlUser/HtmlUser.csproj" <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../mshtml/Microsoft.mshtml.csproj" />
+  </ItemGroup>
+</Project>
+EOF
+echo 'namespace HtmlUser { public static class Html { public static object Document() => new mshtml.HTMLDocument(); } }' > "$libs/HtmlUser/Html.cs"
+"$HOME/.local/bin/dnvlf" build "$libs/HtmlUser/HtmlUser.csproj" -v:q -nologo > "$libs/build.log" 2>&1 \
+	|| { echo "the stub libraries of old-wpf-vs-dependency did not build; see $libs/build.log" >&2; exit 1; }
+old_wpf old-wpf-vs-dependency v4.7.2 "" '<Reference Include="HtmlUser"><HintPath>lib\HtmlUser.dll</HintPath></Reference>' ""
+mkdir -p "$OUT/old-wpf-vs-dependency/lib"
+cp "$libs/HtmlUser/bin/Debug/net472/HtmlUser.dll" "$OUT/old-wpf-vs-dependency/lib/"
+
 sdk_project sdk-wpf-net48 net48 UseWPF ""
 sdk_project sdk-wpf-net6 net6.0-windows UseWPF ""
 sdk_project sdk-wpf-net8 net8.0-windows UseWPF ""
@@ -283,9 +315,13 @@ for dir in "$OUT"/*/; do
 	warnings=$(grep -c ': warning ' "$dir/build.log")
 	codes=$(grep -oE ': (error|warning) [A-Z]+[0-9]+' "$dir/build.log" | sed 's/^: //' | sort | uniq -c | awk '{printf "%s %s x%s; ", $2, $3, $1}')
 	check=ok
-	unexpected_warnings=$(grep ': warning ' "$dir/build.log" | grep -vc 'warning NETSDK1138')
+	expected_warning='warning NETSDK1138'
+	[ "$name" = old-wpf-vs-dependency ] && expected_warning='warning DNVLF0002: .*"Microsoft.mshtml, Version=7.0.3300.0'
+	unexpected_warnings=$(grep ': warning ' "$dir/build.log" | grep -vc "$expected_warning")
 	if [ "$rc" -ne 0 ] || [ "$errors" -ne 0 ] || [ "$unexpected_warnings" -ne 0 ]; then
 		check="build failed"
+	elif [ "$name" = old-wpf-vs-dependency ] && ! grep -q "$expected_warning" "$dir/build.log"; then
+		check="no DNVLF0002 warning"
 	elif [ ! -f "$(satellite_of "$dir")" ]; then
 		check="no satellite assembly"
 	elif [ "$name" = old-wpf-build-events ]; then

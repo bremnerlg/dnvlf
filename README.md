@@ -44,6 +44,8 @@ dnvlf restore ../OtherRepo/OtherRepo.sln
 dnvlf build MyApp.sln
 ```
 
+On Windows, Visual Studio lets builds find assemblies in its own folders, such as `Microsoft.mshtml` in `Common7\IDE\PublicAssemblies`, and copies them to the output when a referenced library depends on them. When a build here needs one of those, it warns `DNVLF0002` with the assembly's name. Copy the file from a Windows machine with Visual Studio into `~/.local/share/dnvlf/assembly-folders/` and the build finds and copies it as Windows does.
+
 The [MSBuild VLF README](https://github.com/bremnerlg/msbuild/blob/dnvlf/10.0.4xx/README.md) lists what it does differently from stock MSBuild.
 
 ### Run
@@ -84,6 +86,7 @@ Every .NET SDK band, such as 10.0.4xx, has its own branch in each fork, and [`ba
 | `DNVLF_STOCK_DOTNET` | `~/.dotnet` | The stock SDK to copy |
 | `DNVLF_PREFIX` | `~/.dotnet-dnvlf` | Where the VLF SDK goes |
 | `DNVLF_BIN` | `~/.local/bin` | Where `dnvlf` and `msbvlf` go |
+| `DNVLF_ASSEMBLY_FOLDER` | `~/.local/share/dnvlf/assembly-folders` | The folder builds search for assemblies that Visual Studio supplies on Windows; reinstalling keeps it |
 
 ## Contributing
 
