@@ -40,6 +40,12 @@ namespace Dnvlf.Compat;
 /// <c>get_Value</c> of .NET Framework's <c>SecurityCriticalDataForSet&lt;PopupRoot&gt;</c>. In LibreWPF, as in
 /// .NET's WPF, the field is the <c>PopupRoot</c> itself and is null until the popup opens, so the unwrap
 /// dereferences null. The patch returns the field's value, the object DevExpress gets on Windows.
+///
+/// <c>DXSplashScreen.Show</c>: DevExpress runs the splash screen as a window of its own UI thread. GLFW,
+/// which LibreWPF's windows run on, delivers the events of every window on the main thread, so the
+/// splash window's events reach it on the wrong thread and the process stops. The patch does not show
+/// the splash screen: <c>DXSplashScreen.IsActive</c> stays false, which every caller checks before
+/// closing it. The difference from Windows is the missing splash screen.
 /// </summary>
 internal static class DevExpressPatches
 {
@@ -106,8 +112,20 @@ internal static class DevExpressPatches
     /// <summary>Private field of <c>Popup</c> that holds its <c>PopupRoot</c>.</summary>
     private const string PopupRootField = "_popupRoot";
 
+    /// <summary>Type of the DevExpress splash screen.</summary>
+    private const string SplashTypeName = "DevExpress.Xpf.Core.DXSplashScreen";
+
+    /// <summary>Name of the splash screen's show methods.</summary>
+    private const string SplashShowName = "Show";
+
+    /// <summary>Parameter count of the non-generic <c>Show</c> that every other overload calls.</summary>
+    private const int SplashShowParameterCount = 4;
+
     /// <summary>The detour on <c>GetPopupRoot</c>; kept so it stays installed.</summary>
     private static Hook popupRootHook;
+
+    /// <summary>The detour on <c>DXSplashScreen.Show</c>; kept so it stays installed.</summary>
+    private static Hook splashHook;
 
     /// <summary>The <c>_popupRoot</c> field of <c>Popup</c>, read by the <c>GetPopupRoot</c> detour.</summary>
     private static FieldInfo popupRootField;
@@ -118,6 +136,11 @@ internal static class DevExpressPatches
     /// <summary>Signature of the detour on <c>GetPopupRoot</c>.</summary>
     private delegate object DetourGetPopupRoot(OrigGetPopupRoot orig, object popup);
 
+    /// <summary>Signature of the original <c>DXSplashScreen.Show</c> with four parameters.</summary>
+    private delegate void OrigSplashShow(object windowCreator, object splashScreenCreator, object windowParameter, object splashParameter);
+
+    /// <summary>Signature of the detour on <c>DXSplashScreen.Show</c>.</summary>
+    private delegate void DetourSplashShow(OrigSplashShow orig, object windowCreator, object splashScreenCreator, object windowParameter, object splashParameter);
 
     /// <summary>Signature of the detour on the registration methods.</summary>
     private delegate void DetourRegister(Action orig);
@@ -212,6 +235,27 @@ internal static class DevExpressPatches
         {
             Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: BarPopupBase.GetPopupRoot: " + e);
         }
+        try
+        {
+            Type splash = args.LoadedAssembly.GetType(SplashTypeName, true);
+            MethodInfo show = null;
+            foreach (MethodInfo candidate in splash.GetMethods(BindingFlags.Static | BindingFlags.Public))
+            {
+                if (candidate.Name == SplashShowName && !candidate.IsGenericMethodDefinition
+                    && candidate.GetParameters().Length == SplashShowParameterCount
+                    && candidate.GetParameters()[0].ParameterType.IsGenericType)
+                {
+                    show = candidate;
+                }
+            }
+            splashHook = new Hook(show, new DetourSplashShow(SplashShowDetour));
+            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + SplashTypeName + "." + SplashShowName
+                + " (splash screen not shown)");
+        }
+        catch (Exception e)
+        {
+            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: DXSplashScreen.Show: " + e);
+        }
     }
 
     /// <summary>Detour body of <c>GetPopupRoot</c>: returns the popup's <c>_popupRoot</c>.</summary>
@@ -223,6 +267,16 @@ internal static class DevExpressPatches
         return popupRootField.GetValue(popup);
     }
 
+    /// <summary>Detour body of <c>DXSplashScreen.Show</c>: logs and shows nothing.</summary>
+    /// <param name="orig">The original method (not called).</param>
+    /// <param name="windowCreator">Unused.</param>
+    /// <param name="splashScreenCreator">Unused.</param>
+    /// <param name="windowParameter">Unused.</param>
+    /// <param name="splashParameter">Unused.</param>
+    private static void SplashShowDetour(OrigSplashShow orig, object windowCreator, object splashScreenCreator, object windowParameter, object splashParameter)
+    {
+        Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT DXSplashScreen.Show: splash screen not shown");
+    }
 
     /// <summary>
     /// Detour body of <c>PatchIcon</c>: runs the original; when it dereferences a missing frame, logs
