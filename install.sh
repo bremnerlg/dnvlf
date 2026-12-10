@@ -195,6 +195,12 @@ cat > "$scratch/DnvlfWpfRuntime.csproj" <<EOF
 		<TargetFramework>net10.0-windows</TargetFramework>
 		<UseWPF>true</UseWPF>
 	</PropertyGroup>
+	<ItemGroup>
+		<!-- .NET Framework apps reference System.Management for WMI. Off Windows its assembly throws
+		     PlatformNotSupportedException, which apps catch as a WMI failure; without it they cannot load
+		     the types that use it at all. -->
+		<PackageReference Include="System.Management" Version="$COMPAT_VERSION" />
+	</ItemGroup>
 </Project>
 EOF
 cat > "$scratch/Program.cs" <<EOF
