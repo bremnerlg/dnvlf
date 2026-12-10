@@ -12,9 +12,11 @@ internal static class CompatPatches
     /// <summary>Installs every patch that applies to this app.</summary>
     public static void InstallAll()
     {
+        Install("FrameworkDefaults", FrameworkDefaultsPatch.Install);
         Install("GetFolderPath", FolderPathPatch.Install);
         Install("ThreadApartment", ThreadApartmentPatch.Install);
         Install("StrongNameKeyPair", StrongNamePatch.Install);
+        Install("DispatcherInput", DispatcherInputPatch.Install);
         Install("DevExpress", DevExpressPatches.Install);
         DevExpressPatches.InstallOnLoad();
     }

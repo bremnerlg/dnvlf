@@ -18,6 +18,7 @@ internal class StartupHook
     {
         string appPath = AppInfo.GetAppPath();
         HookAssemblies.Install();
+        LibreWinFormsRegistration.Register();
         LibreWpfRegistration.Register();
         BindingRedirects.Install(appPath);
         AppAssemblyResolver.Install(appPath);
