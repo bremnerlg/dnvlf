@@ -12,7 +12,7 @@ The work continues in two places:
 
 ## Resume here
 
-1. Push the msbuild fork's `dnvlf/10.0.4xx` (3 commits, see [Done](#done)) before any `install.sh` run:
+1. The msbuild fork's `dnvlf/10.0.4xx` must hold `f926b6d1e` (B6) on GitHub before any `install.sh` run:
    `install.sh` clones the forks from GitHub, so unpushed fork commits are not in the SDK it assembles.
 2. Pull dnvlf `mid-work/week1-arch`.
 3. On Arch, `DOTNET_SYSTEM_NET_DISABLEIPV6=1 ./install.sh`, then confirm task 1 and continue with tasks 2, 3
@@ -62,6 +62,10 @@ Fixes follow CONTRIBUTING:
 | msbuild fork: `System.Resources.Extensions` only for .NET Framework 4.6.1 and later (F8, E3) | `5d491354c` | The .NET Framework 4.0 and 4.5 projects of the edge matrix build without MSB3274 and MSB3258 |
 | `install.sh` bundles the reference assemblies of .NET Framework 2.0 to 4.8.1 (F8, E1) | `6ed6ed8` | `install.sh` exits 0 on WSL; `dnvlf/ReferenceAssemblies/.NETFramework` holds v2.0 to v4.8.1 (549 MB without the IntelliSense files); the 4.0 to 4.8.1 projects of the edge matrix build |
 | ClassicWpf builds a German satellite assembly, checked by CI | `2f69e96` | Local build: `de/ClassicWpf.resources.dll` with the resource `ClassicWpf.Resources.de.resources`, 0 warnings |
+| `install.sh`, `msbvlf` and `dnvlf` stop without ICU (F7) | `438c4d5` | `dnvlf` with the ICU paths of its check pointed elsewhere prints the message and exits 1; the normal wrapper runs |
+| msbuild fork: cmd.exe build events and Exec commands run through a `/bin/sh` translation (B6, E5) | `f926b6d1e` | 44 unit tests of `DnvlfCmdScript_Tests` pass, 13 of them running translated scripts or `Exec` with `/bin/sh`; the build-event project of the edge matrix runs its pre- and post-build events; the snapshot still builds with 0 errors and 93 warnings |
+| design.md describes B6 as built | `a996f2a` | |
+| The edge matrix as a public test, run by CI (`tests/build/edge-matrix.sh`) | `8397c40` | 17 projects pass on WSL; with `DNVLF_CMD_TRANSLATION=0` it fails on the build-event project, as it should |
 
 The msbuild fork commits are on the local `dnvlf/10.0.4xx` branch of `~/source/dnvlf-workspace/msbuild` (WSL)
 until they are pushed.
@@ -221,13 +225,13 @@ globalization mode (`install.sh`, the `dnvlf` wrapper), where .NET knows no cult
 Reproduced on WSL: ClassicWpf with `Resources.de.resx`, built with `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`,
 logs 0 warnings, has no `de/` folder and embeds `ClassicWpf.Resources.de.resources` in `ClassicWpf.exe`.
 The CI check of `2f69e96` fails in that case.
-That case is a silent difference from Windows (principle 6) and stays open: task 12.
+`438c4d5` makes `install.sh`, `msbvlf` and `dnvlf` stop without ICU, so that build cannot happen.
 
 ### F8. Edge matrix: other .NET and WPF project kinds
 
-`tests`-style projects, each exercising one kind of Windows project, built with `dnvlf build` on WSL.
-The generator is `~/dnvlf-test/edge/gen.sh` (WSL, not in a repository; task 13 moves it into the public
-suite). Results with the commits in [Done](#done):
+Small projects, each exercising one kind of Windows project, built with `dnvlf build` on WSL. The public
+test `tests/build/edge-matrix.sh` builds E1 to E5 and E8 and checks each result. Results with the commits in
+[Done](#done):
 
 | # | Project kind | Before | With the fixes | Priority |
 |---|---|---|---|---|
@@ -235,7 +239,7 @@ suite). Results with the commits in [Done](#done):
 | E2 | SDK-style WPF and WinForms, `net6.0`/`net8.0`/`net10.0-windows` | NETSDK1100 | Builds (`7190df94a`); `net6.0` adds NETSDK1138, as on Windows | P1, fixed |
 | E3 | Old-format WPF for .NET Framework 4.0 and 4.5, and `ToolsVersion="4.0"` with `$(MSBuildBinPath)` imports | MSB3274/MSB3258 for the automatic `System.Resources.Extensions` reference | 0 warnings (`5d491354c`) | P1, fixed |
 | E4 | Old-format Visual Basic WPF with a culture resx | CS0246/CS0518 in the satellite compile | Builds, satellite produced (`f785f88c1`) | P1, fixed |
-| E5 | `PreBuildEvent`/`PostBuildEvent` in `cmd` syntax (`if not exist`, `mkdir`, `copy /Y`) | MSB3073, exit code 2 from `/bin/sh` | Unchanged: design module B6 | P2, task 10 |
+| E5 | `PreBuildEvent`/`PostBuildEvent` in `cmd` syntax (`if not exist`, `mkdir`, `copy /Y`, `xcopy`, `for %%f`, `if`/`else` blocks) | MSB3073, exit code 2 from `/bin/sh` | Runs (`f926b6d1e`, design B6) | P2, fixed |
 | E6 | References whose dependencies Windows finds in registry folders (`AssemblyFolders`, Primary Interop Assemblies) | Dependency silently missing (F9) | Unchanged | P2, task 11 |
 | E7 | Old-format WPF for .NET Framework 3.5 | MC1000: `Known type value 275='IAddChildInternal' is not a valid known type` | Unchanged: the .NET XAML compiler's known-type table does not match WPF 3.x | P3, task 14 |
 | E8 | Old-format WPF 4.7.2 and 4.6.1 to 4.8.1, WinForms, `ApplicationIcon` with `ApplicationManifest`, `.snk` signing, SDK-style `net48` WPF | Build | Build | none |
@@ -276,12 +280,12 @@ preserialized resources.
 | 7 | Keep the hand-patched WSL prefix, run `install.sh` from clean, and carry every needed difference | done: every difference is rebuild noise (below) | WSL |
 | 8 | Fix satellite assemblies of non-SDK projects in MSBuild VLF (F2) | done, push pending | WSL |
 | 9 | Windows reference build of the snapshot with `msbuild`, compared with the `msbvlf` output (module B4) | done | Windows |
-| 10 | Build events in `cmd` syntax (E5, design B6) | pending | WSL |
+| 10 | Build events in `cmd` syntax (E5, design B6) | done, push pending | WSL |
 | 11 | Dependencies from registry folders (E6, F9): at least a warning naming the missing dependency | pending | WSL |
-| 12 | A culture resx without ICU (F7): fail or warn instead of embedding it as neutral | pending | WSL |
-| 13 | The edge matrix (F8) as a public test with expected results, run by CI | pending | WSL |
+| 12 | A culture resx without ICU (F7): fail or warn instead of embedding it as neutral | done: stop without ICU | WSL |
+| 13 | The edge matrix (F8) as a public test with expected results, run by CI | done | WSL |
 | 14 | WPF 3.x XAML (E7) | pending, lowest priority | WSL |
-| 15 | Push the msbuild fork's `dnvlf/10.0.4xx` and dnvlf `mid-work/week1-arch` | pending | WSL |
+| 15 | Push the msbuild fork's `dnvlf/10.0.4xx` and dnvlf `mid-work/week1-arch` | pushed up to `5d491354c` and `233e4cb`; later commits pending | WSL |
 
 ### Task 7: the differences between the hand-patched prefix and `install.sh`
 
@@ -302,8 +306,8 @@ Nothing needs carrying into a fork or `install.sh`.
 
 ### On WSL
 
-Tasks 10 to 14, in that order, then task 15. Rebuild the edge matrix after each fix:
-`~/dnvlf-test/edge/gen.sh ~/dnvlf-test/edge/<run>`, results in `<run>/results.tsv`.
+Task 15, then tasks 11 and 14. Rebuild the edge matrix after each fix:
+`tests/build/edge-matrix.sh <folder>`, results in `<folder>/results.tsv`.
 
 ### Then, on Arch
 
