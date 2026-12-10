@@ -1,5 +1,9 @@
 # .NET Vendor Lock-In Free (dnvlf)
 
+> **Plug and play WPF for Linux.**
+
+The goal of dnvlf is that developing a WPF application on Linux is as easy as developing it on Windows. The same, unmodified project compiles on both, and gives the same build output and the same runtime behaviour on both.
+
 Welcome! This project exists to solve the problem of not being able to work on a .NET application without resource-intensive virtualization or running Windows natively. dnvlf is meant as a way to natively develop, run, test, and debug [WPF](https://github.com/dotnet/wpf) applications as you would on windows, except of course, on Linux. This serves to promote the freedom of the developer and ease up the grip of the Vendor Lock-In caused by WPF applications. It is the creator's honest belief that nobody should have to suffer through the nightmare of using Windows 11 and VS as a native development environment against their will.
 
 The ultimate goal of this project is such that a Linux user should be able to natively develop, compile, run, and test a .NET application exactly as they would on Windows, except with the tools and system of their choice. For now however, the main focus is getting WPF applications to play nice with Linux.
