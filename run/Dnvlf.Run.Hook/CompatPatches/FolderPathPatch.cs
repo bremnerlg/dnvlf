@@ -27,6 +27,9 @@ internal static class FolderPathPatch
     /// <summary>Folder under <see cref="CommonRoot"/> that stands in for C:\ProgramData.</summary>
     private const string ProgramDataName = "ProgramData";
 
+    /// <summary>The stand-in for C:\ProgramData, created and logged on the first request.</summary>
+    private static string programData;
+
     /// <summary>The detour object; kept so it stays installed for the life of the process.</summary>
     private static Hook folderHook;
 
@@ -53,24 +56,41 @@ internal static class FolderPathPatch
     /// <returns>A folder path; "" only for folders this patch does not map.</returns>
     private static string GetFolderPathDetour(OrigGetFolderPath orig, Environment.SpecialFolder folder)
     {
-        string home = orig(Environment.SpecialFolder.UserProfile);
         if (folder == Environment.SpecialFolder.CommonApplicationData)
         {
-            string programData = Path.Combine(home, CommonRoot, ProgramDataName);
-            Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT GetFolderPath(" + folder + ") -> " + programData);
-            return programData;
+            return programData ??= CreateProgramData(orig(Environment.SpecialFolder.UserProfile));
         }
         string result = orig(folder);
         if (!string.IsNullOrEmpty(result))
         {
             return result;
         }
-        string mapped = Map(folder, home);
+        string mapped = Map(folder, orig(Environment.SpecialFolder.UserProfile));
         if (mapped.Length > 0)
         {
             Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT GetFolderPath(" + folder + ") '' -> " + mapped);
         }
         return mapped;
+    }
+
+    /// <summary>
+    /// Creates the stand-in for C:\ProgramData, which exists on every Windows machine, and logs the mapping.
+    /// </summary>
+    /// <param name="home">The user's home directory.</param>
+    /// <returns>The stand-in path.</returns>
+    private static string CreateProgramData(string home)
+    {
+        string path = Path.Combine(home, CommonRoot, ProgramDataName);
+        try
+        {
+            Directory.CreateDirectory(path);
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT GetFolderPath(CommonApplicationData): cannot create " + path + ": " + e.Message);
+        }
+        Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT GetFolderPath(CommonApplicationData) -> " + path);
+        return path;
     }
 
     /// <summary>Maps a special folder to its Linux stand-in.</summary>
