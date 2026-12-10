@@ -1,6 +1,6 @@
 # Checkpoint: Week 1, MyPod on Debian and Arch
 
-This checkpoint pauses the Week 1 work of [`Docs/Plan/Week1.md`](Docs/Plan/Week1.md) during step 1. It holds
+This checkpoint pauses the Week 1 work of [`Docs/Plan/Week1.md`](Docs/Plan/Week1.md) during step 1, with the WSL build tooling done. It holds
 the whole plan being carried out, what is done with its evidence, the findings, the task list with each
 task's status, and the next steps in order.
 
@@ -12,10 +12,12 @@ The work continues in two places:
 
 ## Resume here
 
-1. Pull `main`. `mid-work/week1-arch` points at the same commit.
-2. Create the [task list](#task-list) in the task tracker, with the statuses shown.
-3. Start with task 7, **before** running `install.sh` on WSL. `install.sh` deletes `$DNVLF_PREFIX`
-   (`rm -rf "$PREFIX"`), and the WSL `~/.dotnet-dnvlf` holds hand patches that are in no commit.
+1. Push the msbuild fork's `dnvlf/10.0.4xx` (3 commits, see [Done](#done)) before any `install.sh` run:
+   `install.sh` clones the forks from GitHub, so unpushed fork commits are not in the SDK it assembles.
+2. Pull dnvlf `mid-work/week1-arch`.
+3. On Arch, `DOTNET_SYSTEM_NET_DISABLEIPV6=1 ./install.sh`, then confirm task 1 and continue with tasks 2, 3
+   and 5 (see [Then, on Arch](#then-on-arch)).
+4. On WSL, `~/.dotnet-dnvlf.handpatched` can be deleted: task 7 accounted for every difference.
 
 ## The plan being carried out
 
@@ -55,6 +57,26 @@ Fixes follow CONTRIBUTING:
 | CI installs the run packages with `install-deps.sh` | `50f8320` | Runs in the `run-classicwpf` job of this push |
 | README quick start uses `install-deps.sh` | `a6b9eae` | |
 | `install.sh` builds MSBuild VLF without the NuGet audit (finding F1) | `743c700` | `install.sh` exits 0 on native Arch from a machine with no .NET. Every step runs through "Done", `msbvlf -version` prints `18.9.27.61001`, and Selawik is installed in `sdk/10.0.404/dnvlf/fonts` |
+| msbuild fork: Windows targeting by default off Windows (F8, E2) | `7190df94a` | The `net6.0`, `net8.0` and `net10.0-windows` WPF and WinForms projects of the edge matrix build with 0 errors instead of NETSDK1100 |
+| msbuild fork: satellite assemblies of non-SDK projects on .NET MSBuild (F2) | `f785f88c1` | `de/MyPod.resources.dll` from the snapshot has the identity and resource names of the Windows build; C# and VB projects of the edge matrix build their satellites |
+| msbuild fork: `System.Resources.Extensions` only for .NET Framework 4.6.1 and later (F8, E3) | `5d491354c` | The .NET Framework 4.0 and 4.5 projects of the edge matrix build without MSB3274 and MSB3258 |
+| `install.sh` bundles the reference assemblies of .NET Framework 2.0 to 4.8.1 (F8, E1) | `6ed6ed8` | `install.sh` exits 0 on WSL; `dnvlf/ReferenceAssemblies/.NETFramework` holds v2.0 to v4.8.1 (549 MB without the IntelliSense files); the 4.0 to 4.8.1 projects of the edge matrix build |
+| ClassicWpf builds a German satellite assembly, checked by CI | `2f69e96` | Local build: `de/ClassicWpf.resources.dll` with the resource `ClassicWpf.Resources.de.resources`, 0 warnings |
+
+The msbuild fork commits are on the local `dnvlf/10.0.4xx` branch of `~/source/dnvlf-workspace/msbuild` (WSL)
+until they are pushed.
+
+### Results on WSL Debian 13 (ICU 76), with the commits above
+
+| Check | Result |
+|---|---|
+| `install.sh` end to end from clean (task 7) | Passes: exit 0 in 204 s, `msbvlf -version` prints `18.9.27.61001` |
+| Windows reference build of the snapshot, VS 2022 MSBuild (task 9) | Exit 0 in 22 s, `MyPod\bin\Debug\de\MyPod.resources.dll` present |
+| `dnvlf build DeviceConfiguration.sln -v:m --no-incremental` (snapshot, task 1) | Exit 0 in 16 s: 0 errors, 93 warnings, 5 outputs |
+| ↳ Satellite (task 8 gate) | `MyPod.resources` 1.0.0.0, culture `de`, no public key, resource `MyPod.Properties.strings.de.resources`: identical to Windows. `MyPod.exe` no longer embeds `strings.de.resources` |
+| ↳ Identities and resource names of `MyPod.exe`, `EZMetrology.dll`, `EZMetrology.EZAnything.dll` | Identical to Windows |
+| ↳ Warnings by code against Windows | Identical counts for every code except CS1998 (Windows 32, WSL 0; F10) and MSB3245 for `FluentFTP 48.0.3.0` (WSL only). MSB3277: 23 on both |
+| ↳ Output folders against Windows (case-insensitive, without `.pdb`) | `MyPodUnitTesting` identical. Linux adds `System.Resources.Extensions.dll` to the other four (F11); Windows adds `Microsoft.mshtml.dll` to `EZMetrology` (F9) |
 
 ### Results on native Arch (Omarchy, ICU 78, AMD GPU with RADV, Wayland)
 
@@ -80,7 +102,7 @@ an unchanged band from installing. `743c700` passes `-p:NuGetAudit=false` to tha
 takes only the MSBuild assemblies from it, not `System.Text.Json`. User projects keep the audit, as on
 Windows.
 
-### F2. Satellite assemblies of non-SDK projects fail under `msbvlf` (blocks task 1)
+### F2. Satellite assemblies of non-SDK projects fail under `msbvlf` (fixed, `f785f88c1`)
 
 ```
 Microsoft.Common.CurrentVersion.targets(4141,9): error MSB4064: The "EnvironmentVariables" parameter is not
@@ -99,15 +121,17 @@ its input parameters. [deviceconfiguration/MyPod/MyPod.csproj]
 - **Why the working path is skipped:** the .NET SDK sets `GenerateSatelliteAssembliesForCore=true`
   (`Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.targets:41`) and defines the `Csc`-based satellite
   target (`:1143`). Only SDK-style projects import that file, and old-format projects never reach either.
-- **Open question:** the WSL result records 0 errors for the full solution. Either the hand-patched WSL
-  prefix avoids `AL`, or that build produced no satellite at all. Check whether `de/MyPod.resources.dll`
-  exists in the WSL output (task 7). If it is missing, the WSL "0 errors" hid a silent difference from
-  Windows.
-- **Proposed fix**, targets before code; validate it against Windows:
-  - When `MSBuildRuntimeType` is `Core`, default `GenerateSatelliteAssembliesForCore` to `true` for non-SDK
+- **The WSL "0 errors" result:** that build produced no satellite. Its `MyPod.exe` embeds
+  `MyPod.Properties.strings.de.resources` as a neutral resource, and no `de/MyPod.resources.dll` exists
+  (F7). On WSL with ICU 76, the same build stops at `AL` as on Arch.
+- **Fix**, targets only, validated against Windows:
+  - When `MSBuildRuntimeType` is `Core`, `GenerateSatelliteAssembliesForCore` defaults to `true` for non-SDK
     projects.
-  - Give the common targets a `Csc`-based satellite target equivalent to the SDK's.
-  - The gate is `de/MyPod.resources.dll` with the same identity (name, version, culture, public key token)
+  - The common targets carry the SDK's `Csc`-based `CoreGenerateSatelliteAssemblies` and
+    `_GetAssemblyInfoFromTemplateFile` for non-SDK projects, with `GetAssemblyAttributes` from the SDK's
+    `Microsoft.NET.Build.Tasks.dll`. Visual Basic projects, whose references hold no `mscorlib`, get it from
+    `$(FrameworkPathOverride)`.
+  - Gate (passed): `de/MyPod.resources.dll` with the same identity (name, version, culture, public key token)
     and the same resource names as the Windows `msbuild` output.
   - Add a culture resx to `tests/ClassicWpf`, so public CI covers satellites (CONTRIBUTING principle 7).
 
@@ -188,62 +212,105 @@ on every NuGet request and does not fall back to IPv4 the way `curl` does. On th
 Arch, `xvfb` and `x11-utils` on Debian. `install-deps.sh` covers only the build and run packages, and the
 Arch machine has neither tool installed.
 
+### F7. Without a recognised culture, a culture resx becomes a neutral resource
+
+The WSL baseline (0 errors, 93 warnings) is a build in which `strings.de.resx` was not recognised as
+German: `MyPod.exe` embeds `MyPod.Properties.strings.de.resources`, and there is no satellite. The
+build reported no error and no warning for it. A machine without ICU runs `dnvlf` in invariant
+globalization mode (`install.sh`, the `dnvlf` wrapper), where .NET knows no culture but the invariant one.
+Reproduced on WSL: ClassicWpf with `Resources.de.resx`, built with `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`,
+logs 0 warnings, has no `de/` folder and embeds `ClassicWpf.Resources.de.resources` in `ClassicWpf.exe`.
+The CI check of `2f69e96` fails in that case.
+That case is a silent difference from Windows (principle 6) and stays open: task 12.
+
+### F8. Edge matrix: other .NET and WPF project kinds
+
+`tests`-style projects, each exercising one kind of Windows project, built with `dnvlf build` on WSL.
+The generator is `~/dnvlf-test/edge/gen.sh` (WSL, not in a repository; task 13 moves it into the public
+suite). Results with the commits in [Done](#done):
+
+| # | Project kind | Before | With the fixes | Priority |
+|---|---|---|---|---|
+| E1 | Old-format WPF for .NET Framework 4.0, 4.5, 4.6.1, 4.8, 4.8.1 | MSB3644: only v4.7.2 reference assemblies bundled | Builds (`6ed6ed8`) | P1, fixed |
+| E2 | SDK-style WPF and WinForms, `net6.0`/`net8.0`/`net10.0-windows` | NETSDK1100 | Builds (`7190df94a`); `net6.0` adds NETSDK1138, as on Windows | P1, fixed |
+| E3 | Old-format WPF for .NET Framework 4.0 and 4.5, and `ToolsVersion="4.0"` with `$(MSBuildBinPath)` imports | MSB3274/MSB3258 for the automatic `System.Resources.Extensions` reference | 0 warnings (`5d491354c`) | P1, fixed |
+| E4 | Old-format Visual Basic WPF with a culture resx | CS0246/CS0518 in the satellite compile | Builds, satellite produced (`f785f88c1`) | P1, fixed |
+| E5 | `PreBuildEvent`/`PostBuildEvent` in `cmd` syntax (`if not exist`, `mkdir`, `copy /Y`) | MSB3073, exit code 2 from `/bin/sh` | Unchanged: design module B6 | P2, task 10 |
+| E6 | References whose dependencies Windows finds in registry folders (`AssemblyFolders`, Primary Interop Assemblies) | Dependency silently missing (F9) | Unchanged | P2, task 11 |
+| E7 | Old-format WPF for .NET Framework 3.5 | MC1000: `Known type value 275='IAddChildInternal' is not a valid known type` | Unchanged: the .NET XAML compiler's known-type table does not match WPF 3.x | P3, task 14 |
+| E8 | Old-format WPF 4.7.2 and 4.6.1 to 4.8.1, WinForms, `ApplicationIcon` with `ApplicationManifest`, `.snk` signing, SDK-style `net48` WPF | Build | Build | none |
+
+Not in the matrix, from design module B7 and B9 and `TARGET_PROBLEMS.MD`: `<COMReference>`, `.pfx` signing
+keys, ClickOnce publishing, `sgen`, T4 templates and C++/CLI. The EZM fixtures use none of them, nor
+E5 to E7 (their only `PostBuildEvent` is empty).
+
+### F9. Dependencies from Windows registry folders are silently missing
+
+`DevExpress.ExpressApp.HtmlPropertyEditor.Win.v22.1.dll` depends on `Microsoft.mshtml`. On Windows,
+ResolveAssemblyReference finds it in Visual Studio's `Primary Interop Assemblies` folder and copies it to
+`EZMetrology\bin\Debug`. On Linux it is absent from the output, with no warning. MyPod needs it only if
+that DevExpress editor is loaded.
+
+### F10. CS1998 depends on the compiler version, not on the platform
+
+The VS 2022 compiler reports CS1998 32 times; the .NET 10 SDK compiler (used by `dnvlf`) reports none.
+It is the compiler version, so it is no dnvlf difference.
+
+### F11. `System.Resources.Extensions.dll` in the Linux outputs
+
+The preserialized resx route (design B0) adds a `System.Resources.Extensions` reference to .NET Framework
+4.6.1+ projects with resx files, and it is copied to the output. Windows MSBuild embeds such resources
+without it. The difference is inherent to that route; .NET Framework needs the assembly at run time to read
+preserialized resources.
+
 ## Task list
 
 | # | Task | Status | Machine |
 |---|---|---|---|
-| 1 | Build MyPod (snapshot fixtures, F3) with dnvlf: 0 errors and the warnings compared with WSL | in progress, blocked by 8 | WSL, then confirm on Arch |
+| 1 | Build MyPod (snapshot fixtures, F3) with dnvlf: 0 errors and the warnings compared with WSL | done on WSL; confirm on Arch | Arch |
 | 2 | Run `MyPod.exe` with `dnvlf run` to the WinForms stop; keep `missing.log` and `compat.log` | pending | Arch |
 | 3 | Run ClassicWpf with `dnvlf run` (`tests/run/run-classicwpf.sh`, after F6) | pending | Arch |
-| 4 | Record the step 1 evidence in the "What is proven" table of `Docs/Plan/Week1.md` | pending | build rows on WSL, run rows on Arch |
+| 4 | Record the step 1 evidence in the "What is proven" table of `Docs/Plan/Week1.md` | pending: build rows from [the WSL results](#results-on-wsl-debian-13-icu-76-with-the-commits-above), run rows on Arch | Arch |
 | 5 | Week 1 step 2: LibreWinForms in the run framework (F4) | pending, research done | Arch |
 | 6 | Write this checkpoint and push | done | |
-| 7 | Keep the hand-patched WSL prefix, run `install.sh` from clean, and carry every needed difference into the forks or `install.sh` | pending | WSL |
-| 8 | Fix satellite assemblies of non-SDK projects in MSBuild VLF (F2) | pending | WSL and Windows |
-| 9 | Windows reference build of the snapshot with `msbuild`, compared with the `msbvlf` output (module B4) | pending | Windows and WSL |
+| 7 | Keep the hand-patched WSL prefix, run `install.sh` from clean, and carry every needed difference | done: every difference is rebuild noise (below) | WSL |
+| 8 | Fix satellite assemblies of non-SDK projects in MSBuild VLF (F2) | done, push pending | WSL |
+| 9 | Windows reference build of the snapshot with `msbuild`, compared with the `msbvlf` output (module B4) | done | Windows |
+| 10 | Build events in `cmd` syntax (E5, design B6) | pending | WSL |
+| 11 | Dependencies from registry folders (E6, F9): at least a warning naming the missing dependency | pending | WSL |
+| 12 | A culture resx without ICU (F7): fail or warn instead of embedding it as neutral | pending | WSL |
+| 13 | The edge matrix (F8) as a public test with expected results, run by CI | pending | WSL |
+| 14 | WPF 3.x XAML (E7) | pending, lowest priority | WSL |
+| 15 | Push the msbuild fork's `dnvlf/10.0.4xx` and dnvlf `mid-work/week1-arch` | pending | WSL |
 
-## Next steps on Windows 11 and WSL Debian
+### Task 7: the differences between the hand-patched prefix and `install.sh`
 
-### Task 7: keep the hand patches, then install from clean
+`diff -rq ~/.dotnet-dnvlf.handpatched ~/.dotnet-dnvlf`, 75 lines:
 
-```sh
-mv ~/.dotnet-dnvlf ~/.dotnet-dnvlf.handpatched
-cd dnvlf && ./install.sh
-diff -rq ~/.dotnet-dnvlf.handpatched ~/.dotnet-dnvlf
-```
+| Difference | Lines | Verdict |
+|---|---|---|
+| `TelemetryStorageService/` | 47 | obsolete: CLI telemetry caches |
+| `sdk-advertising/10.0.400/...workloadset.json`, `workloadVersion.txt` | 2 | obsolete: workload state of the stock SDK |
+| MSBuild and NuGet assemblies in `sdk/10.0.404/` | 21 | rebuild noise: same `AssemblyInformationalVersion` commits (msbuild `c0149244`, NuGet `70d3ff99`) |
+| `PresentationBuildTasks.dll` | 1 | rebuild noise: same size; only the path-derived names of generated regex classes differ |
+| `Dnvlf.Run.dll`/`.pdb`, `Dnvlf.Run.Hook.dll`, `shims/System.Web.Extensions.dll` | 4 | rebuild noise: same sizes; only the embedded source commit differs |
+| `Microsoft.Common.CurrentVersion.targets`, `Microsoft.NETFramework.CurrentVersion.targets`, `Microsoft.WinFx.targets` | 0 | identical to the fork |
 
-Ignore runtime folders that differ only because the stock SDK in `~/.dotnet` differs. Each other
-difference is one of three things:
+Nothing needs carrying into a fork or `install.sh`.
 
-- a fix to carry into a fork (one commit, a `dnvlf:` comment, CONTRIBUTING principle 2),
-- a fix to carry into `install.sh`,
-- or obsolete.
+## Next steps
 
-Pay particular attention to the targets in `sdk/10.0.404/`, because of F2. Keep `~/.dotnet-dnvlf.handpatched`
-until every difference is accounted for.
+### On WSL
 
-### Task 9: the Windows reference build
-
-1. Export the F3 snapshot into a folder of its own.
-2. With the Visual Studio MSBuild, restore the two library solutions first, as on Linux. Each
-   `packages.config` project resolves `..\packages` relative to its own solution.
-   - Run `msbuild <solution> -t:restore -p:RestorePackagesConfig=true` for `EZMetrology.sln`,
-     `EZMetrology.EZAnything.sln` and `DeviceConfiguration.sln`.
-   - Then build: `msbuild DeviceConfiguration.sln -p:Configuration=Debug`.
-3. Keep the output folders, in particular `MyPod\bin\Debug\de\MyPod.resources.dll`, for the comparison.
-
-### Task 8: fix F2
-
-Follow the proposed fix in F2, in the msbuild fork's `dnvlf/10.0.4xx` branch. The gate is the F2 identity
-check against the task 9 output, plus a MyPod build with 0 errors. Then task 1: build the snapshot with
-`msbvlf` on WSL, and compare the warning list and the output folders with Windows.
+Tasks 10 to 14, in that order, then task 15. Rebuild the edge matrix after each fix:
+`~/dnvlf-test/edge/gen.sh ~/dnvlf-test/edge/<run>`, results in `<run>/results.tsv`.
 
 ### Then, on Arch
 
-1. Pull, then run `DOTNET_SYSTEM_NET_DISABLEIPV6=1 ./install.sh`.
+1. Pull, then run `DOTNET_SYSTEM_NET_DISABLEIPV6=1 ./install.sh` (after task 15).
 2. Confirm task 1.
 3. Work through tasks 2, 3 and 5.
-4. Finish with the run rows of task 4.
+4. Finish task 4, build and run rows.
 
 ## Assembly identity reader
 
