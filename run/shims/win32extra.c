@@ -4,7 +4,7 @@
  *
  * install.sh compiles this file together with LibreWPF's source into one library and installs it under
  * every stand-in name (user32.dll.so, kernel32.dll.so and the others), as LibreWPF.Sdk does with its own
- * source alone. A function that LibreWPF adds later then fails the link as a duplicate symbol, which is the
+ * source alone. A function that LibreWPF also defines fails the link as a duplicate symbol, which is the
  * signal to remove it here.
  *
  * Each function returns what Windows returns on a desktop with one monitor, the default settings and no
