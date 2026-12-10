@@ -12,13 +12,16 @@ You'll likely notice that the organization of this repo seems rather... empty. T
 
 ## Quick start
 
-You need Linux with `git`, `curl` and `bash`.
+You need Arch Linux or Debian, or a distribution based on either, with `git` and `bash`.
 
 ```sh
 git clone https://github.com/bremnerlg/dnvlf.git
 cd dnvlf
+./install-deps.sh
 ./install.sh
 ```
+
+`install-deps.sh` installs the system packages with `sudo`, including a Vulkan driver when you have none. `install.sh` runs as your own user.
 
 Make sure `~/.local/bin` is on your `PATH`, then build your project the same way you would on Windows:
 
@@ -55,7 +58,7 @@ The window opens through X11, which on a Wayland desktop means XWayland. `DNVLF_
 
 The folder of the exe is never written to. What the run needs goes into `~/.cache/dnvlf/`, including `<app>/missing.log`, which lists the assemblies and native libraries the app asked for and could not get.
 
-`dnvlf run` needs a few packages on top of the ones `install.sh` needs: `libvulkan1` and `mesa-vulkan-drivers` (or your graphics card's Vulkan driver), `libglfw3`, `fontconfig` and ICU (`libicu`). `install.sh` also needs `python3`, and `cc` for the Win32 stand-in libraries.
+`dnvlf run` needs GLFW, Vulkan with a driver for your graphics card, fontconfig and ICU. `install-deps.sh` installs them. On another distribution, install the equivalents of the package lists at the top of `install-deps.sh`.
 
 ## How it works
 
