@@ -41,6 +41,9 @@ internal static class AppAssemblyResolver
     /// <summary>Folder of the optional shims inside the framework, or "" when identity shims are disabled.</summary>
     private static string shimFolder = "";
 
+    /// <summary>Folder of the framework, which holds the Win32 stand-in libraries under lower-case names.</summary>
+    private static string frameworkFolder = "";
+
     /// <summary>
     /// Registers the managed and native resolvers for the app.
     /// </summary>
@@ -53,6 +56,7 @@ internal static class AppAssemblyResolver
         }
         installed = true;
         appFolder = Path.GetDirectoryName(Path.GetFullPath(appPath));
+        frameworkFolder = Path.GetDirectoryName(typeof(AppAssemblyResolver).Assembly.Location);
         bool identityShims = Environment.GetEnvironmentVariable(NoIdentityShimsVariable) != "1";
         if (identityShims)
         {
@@ -140,11 +144,19 @@ internal static class AppAssemblyResolver
         return IntPtr.Zero;
     }
 
-    /// <summary>Returns the paths to try for a native library that the app ships beside its exe.</summary>
+    /// <summary>
+    /// Returns the paths to try for a native library. First the framework's Win32 stand-in under its
+    /// lower-case name with ".dll.so": Windows matches library names without regard to case and adds
+    /// ".dll" itself, so <c>DllImport("UxTheme")</c>, <c>"User32.dll"</c> and <c>"gdi32"</c> all name a
+    /// stand-in, which the runtime's own probing does not find. Then the files beside the exe.
+    /// </summary>
     /// <param name="name">Library name without its folder.</param>
     /// <returns>Candidate paths, in probe order.</returns>
     private static IEnumerable<string> NativeCandidates(string name)
     {
+        string lower = name.ToLowerInvariant();
+        string standIn = lower.EndsWith(".dll", StringComparison.Ordinal) ? lower.Substring(0, lower.Length - ".dll".Length) : lower;
+        yield return Path.Combine(frameworkFolder, standIn + ".dll.so");
         yield return Path.Combine(appFolder, name);
         if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
         {
