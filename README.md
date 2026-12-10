@@ -73,7 +73,7 @@ The installer fetches a stock .NET SDK, builds patched versions of MSBuild, the 
 | [NuGet VLF](https://github.com/bremnerlg/NuGet.Client/tree/dnvlf/10.0.4xx) | `packages.config` restore |
 | [.NET SDK VLF](https://github.com/bremnerlg/sdk/tree/dnvlf/10.0.4xx) | The .NET SDK |
 
-Every .NET SDK band, such as 10.0.4xx, has its own branch in each fork, and [`bands.tsv`](bands.tsv) lists them. The last column, `librewpf_version`, is the LibreWPF release that `dnvlf run` uses for that band. To update, `git pull` and run `./install.sh` again.
+Every .NET SDK band, such as 10.0.4xx, has its own branch in each fork, and [`bands.tsv`](bands.tsv) lists them. The columns `librewpf_version` and `librewinforms_version` are the LibreWPF and LibreWinForms releases that `dnvlf run` uses for that band. To update, `git pull` and run `./install.sh` again.
 
 ## Configuration
 

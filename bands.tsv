@@ -1,2 +1,2 @@
-band	sdk_version	msbuild_branch	wpf_branch	nuget_branch	sdk_branch	upstream_bases	notes	librewpf_version
-10.0.4xx	10.0.404	dnvlf/10.0.4xx	dnvlf/10.0.4xx	dnvlf/10.0.4xx	dnvlf/10.0.4xx	vs18.9 / release/10.0 / release/7.9.x / main	NuGet publishes no exact SDK commit, so the band uses release/7.9.x	0.1.0-preview.69
+band	sdk_version	msbuild_branch	wpf_branch	nuget_branch	sdk_branch	upstream_bases	notes	librewpf_version	librewinforms_version
+10.0.4xx	10.0.404	dnvlf/10.0.4xx	dnvlf/10.0.4xx	dnvlf/10.0.4xx	dnvlf/10.0.4xx	vs18.9 / release/10.0 / release/7.9.x / main	NuGet publishes no exact SDK commit, so the band uses release/7.9.x	0.1.0-preview.69	0.1.0-preview.69

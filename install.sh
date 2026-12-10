@@ -37,7 +37,8 @@ NUGET=${NUGET_PACKAGES:-$HOME/.nuget/packages}
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
 # bands.tsv: one row per SDK band; columns are
-# band, sdk_version, msbuild_branch, wpf_branch, nuget_branch, sdk_branch, upstream_bases, notes, librewpf_version.
+# band, sdk_version, msbuild_branch, wpf_branch, nuget_branch, sdk_branch, upstream_bases, notes, librewpf_version,
+# librewinforms_version.
 band=${DNVLF_BAND:-$(tail -n 1 "$ROOT/bands.tsv" | cut -f1)}
 band_row=$(awk -F'\t' -v b="$band" '$1==b' "$ROOT/bands.tsv" | head -n 1)
 [ -n "$band_row" ] || { echo "SDK band $band not found in bands.tsv" >&2; exit 1; }
@@ -47,6 +48,9 @@ EOF
 LIBREWPF_VERSION=$(printf '%s
 ' "$band_row" | cut -f9)
 [ -n "$LIBREWPF_VERSION" ] || { echo "Column librewpf_version of band $band is empty in bands.tsv" >&2; exit 1; }
+LIBREWINFORMS_VERSION=$(printf '%s
+' "$band_row" | cut -f10)
+[ -n "$LIBREWINFORMS_VERSION" ] || { echo "Column librewinforms_version of band $band is empty in bands.tsv" >&2; exit 1; }
 
 step() { printf '\n==> %s\n' "$*"; }
 
@@ -182,7 +186,7 @@ for package in system.security.permissions system.drawing.common system.windows.
 	cp -f "$NUGET/$package/$COMPAT_VERSION/lib/net10.0/"*.dll "$SDK/dnvlf/netcore/"
 done
 
-step "Assembling the WPF runtime for dnvlf run (LibreWPF $LIBREWPF_VERSION)"
+step "Assembling the WPF runtime for dnvlf run (LibreWPF $LIBREWPF_VERSION, LibreWinForms $LIBREWINFORMS_VERSION)"
 # A throwaway LibreWPF.Sdk app is built to get LibreWPF and its native libraries the way NuGet resolves
 # them. Its output, without the app itself, becomes the shared framework Dnvlf.WindowsDesktop.App, which
 # "dnvlf run" adds to the runtime of an existing .NET Framework exe.
@@ -200,6 +204,9 @@ cat > "$scratch/DnvlfWpfRuntime.csproj" <<EOF
 		     PlatformNotSupportedException, which apps catch as a WMI failure; without it they cannot load
 		     the types that use it at all. -->
 		<PackageReference Include="System.Management" Version="$COMPAT_VERSION" />
+		<!-- WPF apps use Windows Forms too (message filters, Screen, the WinForms file dialogs). Restored with
+		     LibreWPF, NuGet picks one System.Private.Windows.Core for both. -->
+		<PackageReference Include="LibreWinForms.System.Windows.Forms" Version="$LIBREWINFORMS_VERSION" />
 	</ItemGroup>
 </Project>
 EOF

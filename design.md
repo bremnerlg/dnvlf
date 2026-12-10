@@ -200,6 +200,7 @@ dnvlf does not fork LibreWPF. Its part is what LibreWPF.Sdk does for an app that
 
 - *The framework:* `install.sh` builds a throwaway LibreWPF.Sdk app of the version in the `librewpf_version` column of `bands.tsv` and turns its output, without the app itself, into the shared framework `Dnvlf.WindowsDesktop.App` in `<prefix>/shared/Dnvlf.WindowsDesktop.App/<librewpf-version>/`:
 	- the managed and native LibreWPF files, and the `*.dll.so` Win32 stand-in libraries (module R7)
+	- LibreWinForms, of the version in the `librewinforms_version` column, restored together with LibreWPF so that NuGet picks one `System.Private.Windows.Core` for both, and `System.Management`, whose assembly off Windows throws `PlatformNotSupportedException` as a WMI failure
 	- `Dnvlf.WindowsDesktop.App.deps.json`, which lists the managed assemblies as runtime assets and the native libraries as native assets, in the shape of `Microsoft.NETCore.App.deps.json`
 	- `Dnvlf.WindowsDesktop.App.runtimeconfig.json`, which references Microsoft.NETCore.App
 	- the startup hook
