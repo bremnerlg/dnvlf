@@ -57,9 +57,13 @@ has_icu() {
 	return 1
 }
 
+# Without ICU, .NET runs in invariant globalization mode, where MSBuild recognises no culture: a culture
+# resx such as strings.de.resx is then embedded as a neutral resource instead of a satellite assembly,
+# with no warning. So install.sh, msbvlf and dnvlf stop instead.
+NO_ICU_MESSAGE="No ICU library found. dnvlf needs ICU to build culture-specific resources as Windows does: install it with install-deps.sh."
 if ! has_icu; then
-	echo "No ICU library found: running .NET in invariant globalization mode."
-	export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+	echo "$NO_ICU_MESSAGE" >&2
+	exit 1
 fi
 
 step "Stock .NET SDK $SDK_VERSION in $STOCK"
@@ -243,7 +247,8 @@ cat > "$BIN/dnvlf" <<EOF
 # .NET Vendor Lock-In Free: runs the VLF SDK in $PREFIX.
 $(declare -f has_icu)
 if ! has_icu; then
-	export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+	echo "$NO_ICU_MESSAGE" >&2
+	exit 1
 fi
 export DNVLF_PREFIX="$PREFIX"
 case "\$1" in

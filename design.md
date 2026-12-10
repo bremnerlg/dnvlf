@@ -132,7 +132,7 @@ These modules make old-format WPF projects compile on Linux at all. Each one fix
 	- An SDK build that contains everything from B0–B2.
 	- `msbvlf`: `msbuild` arguments in Unix or GNU syntax; builds `.sln` and `.csproj`.
 	- `dnvlf`: `dotnet` arguments.
-	- Both set `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` when the machine has no ICU library.
+	- Both stop with an error when the machine has no ICU library. Without ICU, .NET knows no culture, so a culture `.resx` would be embedded in the main assembly instead of a satellite assembly, with no warning.
 - The stock SDK on the machine stays untouched; the VLF SDK is installed beside it.
 
 ### B4. Same output as Windows
