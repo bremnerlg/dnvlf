@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using Dnvlf.Run.Hook;
 using MonoMod.RuntimeDetour;
@@ -29,6 +30,10 @@ internal static class FolderPathPatch
 
     /// <summary>The stand-in for C:\ProgramData, created and logged on the first request.</summary>
     private static string programData;
+
+    /// <summary>The stand-ins already worked out for folders that .NET returns empty, each logged once.</summary>
+    private static readonly ConcurrentDictionary<Environment.SpecialFolder, string> mappedFolders =
+        new ConcurrentDictionary<Environment.SpecialFolder, string>();
 
     /// <summary>The detour object; kept so it stays installed for the life of the process.</summary>
     private static Hook folderHook;
@@ -65,8 +70,12 @@ internal static class FolderPathPatch
         {
             return result;
         }
+        if (mappedFolders.TryGetValue(folder, out string known))
+        {
+            return known;
+        }
         string mapped = Map(folder, orig(Environment.SpecialFolder.UserProfile));
-        if (mapped.Length > 0)
+        if (mappedFolders.TryAdd(folder, mapped) && mapped.Length > 0)
         {
             Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT GetFolderPath(" + folder + ") '' -> " + mapped);
         }
