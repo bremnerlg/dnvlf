@@ -61,8 +61,8 @@ jobs:
 
       - name: Install the packages LibreWPF needs
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb x11-utils mesa-vulkan-drivers libglfw3 fontconfig fonts-dejavu
+          ./install-deps.sh
+          sudo apt-get install -y xvfb x11-utils
 
       - name: Install dnvlf
         run: |
