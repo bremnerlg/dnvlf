@@ -15,12 +15,17 @@ namespace Dnvlf.Compat;
 /// back to a folder under the home directory; machine-wide folders have no per-machine equivalent
 /// without root, so they map to a per-user folder under <c>~/.local/share/dnvlf/common/</c>.
 /// Folders for which .NET already returns a non-empty path (ApplicationData, LocalApplicationData,
-/// CommonApplicationData, UserProfile and others) are never changed.
+/// UserProfile and others) are not changed, with one exception: CommonApplicationData. On Windows it
+/// is C:\ProgramData, which every user can write; .NET on Linux answers /usr/share, which a user cannot
+/// write and where a Windows app keeps nothing of its own. It maps to <c>common/ProgramData</c>.
 /// </summary>
 internal static class FolderPathPatch
 {
     /// <summary>Folder under the user's home that holds the per-user stand-ins for machine-wide folders.</summary>
     private const string CommonRoot = ".local/share/dnvlf/common";
+
+    /// <summary>Folder under <see cref="CommonRoot"/> that stands in for C:\ProgramData.</summary>
+    private const string ProgramDataName = "ProgramData";
 
     /// <summary>The detour object; kept so it stays installed for the life of the process.</summary>
     private static Hook folderHook;
@@ -48,12 +53,18 @@ internal static class FolderPathPatch
     /// <returns>A folder path; "" only for folders this patch does not map.</returns>
     private static string GetFolderPathDetour(OrigGetFolderPath orig, Environment.SpecialFolder folder)
     {
+        string home = orig(Environment.SpecialFolder.UserProfile);
+        if (folder == Environment.SpecialFolder.CommonApplicationData)
+        {
+            string programData = Path.Combine(home, CommonRoot, ProgramDataName);
+            Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT GetFolderPath(" + folder + ") -> " + programData);
+            return programData;
+        }
         string result = orig(folder);
         if (!string.IsNullOrEmpty(result))
         {
             return result;
         }
-        string home = orig(Environment.SpecialFolder.UserProfile);
         string mapped = Map(folder, home);
         if (mapped.Length > 0)
         {
