@@ -49,6 +49,9 @@ jobs:
           grep -qa "AsJson" bin/Debug/ClassicWpf.exe
           test -f bin/Debug/Newtonsoft.Json.dll
 
+      - name: Build the edge matrix
+        run: tests/build/edge-matrix.sh "$RUNNER_TEMP/edge-matrix"
+
   run-classicwpf:
     runs-on: ubuntu-latest
     steps:
