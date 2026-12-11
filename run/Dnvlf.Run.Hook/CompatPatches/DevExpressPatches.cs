@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Windows;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
 using Dnvlf.Run.Hook;
@@ -46,6 +47,14 @@ namespace Dnvlf.Compat;
 /// splash window's events reach it on the wrong thread and the process stops. The patch does not show
 /// the splash screen: <c>DXSplashScreen.IsActive</c> stays false, which every caller checks before
 /// closing it. The difference from Windows is the missing splash screen.
+///
+/// <c>DXWindow.CalcRootMargins</c>: a maximized DXWindow gives its content the margins between the window
+/// rectangle and the monitor's work area, which on Windows hide the frame a maximized window has beyond the
+/// work area and are never negative. On Linux the window manager decides whether a window is maximized (Xvfb
+/// has none, Hyprland setups often ignore the request), so a window that WPF reports as maximized can lie
+/// inside the work area, and the negative margins make the content larger than the window: the ribbon of a
+/// centred layout ends up beyond the right edge. The patch raises each negative side to 0, so the content
+/// fills the window, as it does on Windows.
 /// </summary>
 internal static class DevExpressPatches
 {
@@ -102,6 +111,18 @@ internal static class DevExpressPatches
 
     /// <summary>The detour on <c>PatchIcon</c>; kept so it stays installed.</summary>
     private static Hook patchIconHook;
+
+    /// <summary>Method of <c>DXWindow</c> that computes the margins of a maximized window's content.</summary>
+    private const string CalcRootMarginsName = "CalcRootMargins";
+
+    /// <summary>The detour on <c>CalcRootMargins</c>; kept so it stays installed.</summary>
+    private static Hook rootMarginsHook;
+
+    /// <summary>Signature of the original <c>CalcRootMargins</c>, with the window as the first parameter.</summary>
+    private delegate Thickness OrigCalcRootMargins(object window);
+
+    /// <summary>Signature of the detour on <c>CalcRootMargins</c>.</summary>
+    private delegate Thickness DetourCalcRootMargins(OrigCalcRootMargins orig, object window);
 
     /// <summary>Type that reads the popup root of a WPF popup.</summary>
     private const string BarPopupTypeName = "DevExpress.Xpf.Bars.BarPopupBase";
@@ -223,6 +244,19 @@ internal static class DevExpressPatches
         }
         try
         {
+            Type window = args.LoadedAssembly.GetType(DxWindowTypeName, true);
+            MethodInfo calcRootMargins = window.GetMethod(CalcRootMarginsName, BindingFlags.Instance | BindingFlags.NonPublic, Type.EmptyTypes)
+                ?? throw new MissingMethodException(DxWindowTypeName, CalcRootMarginsName);
+            rootMarginsHook = new Hook(calcRootMargins, new DetourCalcRootMargins(CalcRootMarginsDetour));
+            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + DxWindowTypeName + "." + CalcRootMarginsName
+                + " (no negative margin)");
+        }
+        catch (Exception e)
+        {
+            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: DXWindow.CalcRootMargins: " + e);
+        }
+        try
+        {
             Type barPopup = args.LoadedAssembly.GetType(BarPopupTypeName, true);
             MethodInfo getPopupRoot = barPopup.GetMethod(GetPopupRootName, BindingFlags.Static | BindingFlags.NonPublic);
             Type popup = getPopupRoot.GetParameters()[0].ParameterType;
@@ -257,6 +291,16 @@ internal static class DevExpressPatches
         {
             Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: DXSplashScreen.Show: " + e);
         }
+    }
+
+    /// <summary>Detour body of <c>CalcRootMargins</c>: the original margins with each negative side raised to 0.</summary>
+    /// <param name="orig">The original method.</param>
+    /// <param name="window">The DXWindow.</param>
+    /// <returns>The margins of the window's content.</returns>
+    private static Thickness CalcRootMarginsDetour(OrigCalcRootMargins orig, object window)
+    {
+        Thickness margins = orig(window);
+        return new Thickness(Math.Max(0, margins.Left), Math.Max(0, margins.Top), Math.Max(0, margins.Right), Math.Max(0, margins.Bottom));
     }
 
     /// <summary>Detour body of <c>GetPopupRoot</c>: returns the popup's <c>_popupRoot</c>.</summary>
