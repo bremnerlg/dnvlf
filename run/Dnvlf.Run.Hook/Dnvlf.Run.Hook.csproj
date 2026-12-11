@@ -28,6 +28,7 @@
         <Reference Include="WindowsBase"><HintPath>$(LibreWpfDir)/WindowsBase.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="System.Xaml"><HintPath>$(LibreWpfDir)/System.Xaml.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="ProGPU.Wpf"><HintPath>$(LibreWpfDir)/ProGPU.Wpf.dll</HintPath><Private>false</Private></Reference>
+        <Reference Include="ProGPU.Backend"><HintPath>$(LibreWpfDir)/ProGPU.Backend.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="ProGPU.Wpf.Interop"><HintPath>$(LibreWpfDir)/ProGPU.Wpf.Interop.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="Silk.NET.Maths"><HintPath>$(LibreWpfDir)/Silk.NET.Maths.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="LibreWinForms.ProGPU"><HintPath>$(LibreWpfDir)/LibreWinForms.ProGPU.dll</HintPath><Private>false</Private></Reference>

@@ -21,6 +21,7 @@ internal static class CompatPatches
         Install("ThreadApartment", ThreadApartmentPatch.Install);
         Install("StrongNameKeyPair", StrongNamePatch.Install);
         Install("DispatcherInput", DispatcherInputPatch.Install);
+        Install("ModalHint", ModalHintPatch.Install);
         Install("PortalFileDialog", PortalFileDialogPatch.Install);
         Install("Clipboard", ClipboardPatch.Install);
         Install("LicenseKeys", LicenseKeysPatch.Install);
