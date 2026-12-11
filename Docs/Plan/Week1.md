@@ -28,6 +28,8 @@ edit-build-run-debug loop exist.
 | WinForms resolves through LibreWinForms | LibreWinForms restored with LibreWPF into the framework; `System.Private.Windows.Core` resolves to 11.0.0.0 for both, `Accessibility` keeps `b03f5f7f11d50a3a` | proven |
 | The run layout is reproducible from `install.sh` | `install.sh` from clean on WSL Debian 13 and native Arch; the MyPod run above uses no hand patch | proven |
 | It works on native Debian and Arch | Arch (Omarchy, a Hyper-V guest, software Vulkan through lavapipe): builds with 0 errors and opens the main window, without the `unshare` overlay. Native Debian is not run | Arch proven |
+| UI handlers behave as on Windows | real X clicks on `tests/InputWpf`: the handler has the dispatcher's synchronization context, resumes on the UI thread after an `await`, and an exception reaches `DispatcherUnhandledException` instead of ending the process; MyPod starts with no unhandled exception. A click-through of MyPod's own menus is not automated: XTest does not reach XWayland windows under Hyprland | mechanism proven |
+| Devices are reachable through Linux drivers | serial ports with Windows names, WMI port queries and device events, DTR/RTS and data against `socat` ports; Bluetooth discovery, PIN pairing, SPP data and device removal against a bluetoothd stand-in (design R8). No real pod is attached to the test machine | proven on simulators |
 | It is debuggable | no portable PDBs, no attach, no wait-for-debugger switch | absent |
 | The unit tests run on Linux | `MyPodUnitTesting.exe` is a net472 console app; it builds but cannot start | absent |
 
@@ -71,9 +73,9 @@ That experiment decides the next two weeks. It is half a day of work, not a plan
 | 2 | WinForms and `System.Drawing` identity | Blocks the window today. Bounded by LibreWinForms, but the Core and Accessibility conflicts are real. | medium | 1 to 2 days |
 | 3 | The run environment is assembled by hand and only proven on WSL | No one else can reproduce the result. `dnvlf run` needs `prefix/dotnet` (`run/Dnvlf.Run/RunCommand.cs:58,75`), which is the whole VLF SDK. | low | 1 to 2 days |
 | 4 | No debugger and no portable PDBs | This is what friction means daily: every failure costs a print-and-rerun cycle. It multiplies every item above. | low | 0.5 to 1 day |
-| 5 | The native Win32 surface | Latent. The framework ships stand-ins for user32, uxtheme, dwmapi, gdi32, shell32, comdlg32 and kernel32. Missing are shcore, usp10, ole32, oleaut32, version, psapi, d2d1 and d3d11. App-side use is small: user32 monitor and cursor calls in `MyPod/View/Windows/LatchSessionWindow.xaml.cs:170-187`, the keyboard hook in `EZMetrology/Utils/KeyboardHookInteraction.cs:39-62`, `BluetoothAPIs.dll` and `kernel32`. | medium | evidence-driven |
+| 5 | The native Win32 surface | Latent. The framework ships stand-ins for user32, uxtheme, dwmapi, gdi32, shell32, comdlg32 and kernel32. Missing are shcore, usp10, ole32, oleaut32, version, psapi, d2d1 and d3d11. App-side use is small: user32 monitor and cursor calls in `MyPod/View/Windows/LatchSessionWindow.xaml.cs:170-187` (answered from LibreWPF's monitor service, design R7), the keyboard hook in `EZMetrology/Utils/KeyboardHookInteraction.cs:39-62`, `BluetoothAPIs.dll` (BlueZ, design R8) and `kernel32`. `dnvlf audit` lists the rest without running the app. | medium | evidence-driven |
 | 6 | Fidelity: fonts, DPI, screenshots | Does not stop a window; it makes every screenshot a false bug. Runs currently show DejaVu, and the installed prefix has no `dnvlf/fonts` at all. | medium | 2 to 3 days |
-| 7 | Devices and transport | MyPod's function, the BLE pods, is unreachable: InTheHand has no Linux classic stack and `BluetoothAPIs.dll` is Windows-only. Not a WPF problem, but it is the wall right after the window. | high | needs a decision |
+| 7 | Devices and transport | MyPod's function depends on its pods. InTheHand 32feet has only Windows stacks and `BluetoothAPIs.dll` is Windows-only; the startup hook adds a BlueZ stack and answers serial ports and WMI from sysfs (design R8). What remains is real hardware: pairing agents, RFCOMM timing and USB bridges have only been run against simulators. | medium | hardware time |
 | 8 | Preview version coupling | LibreWPF, LibreWinForms and ProGPU move as a coordinated preview train. One upgrade can move the whole surface. | medium | pin and manifest |
 
 ## The next ten working days
@@ -149,15 +151,13 @@ defensible because step 1 made it reproducible.
 
 ### Then, weeks 3 and 4, in this order
 
-- Normalise backslashes in paths. The app builds paths such as `MyPod\Logging\...`, which on Linux
-  creates files whose names contain backslashes and makes two writers collide.
-- Map `CommonApplicationData` without the `unshare` overlay, which fails wherever user namespaces
-  are disabled, including most CI.
-- Audit XAML and resource paths for case sensitivity, which Windows hides.
+- Backslashes, drive letters and case in file paths: done (design R9). Pack-URI resource names were
+  already matched without regard to case, as on Windows.
+- `CommonApplicationData` without the `unshare` overlay: done (a stand-in folder, design R1).
 - Add Selawik and the font configuration, and record DPI baselines.
 - Try `MyPodTesting.exe` under `dnvlf run`. If the NUnit runner starts, the whole test suite becomes
   usable on Linux.
-- Then the BLE story and the kiosk P/Invokes.
+- Then the kiosk P/Invokes (the low-level keyboard hook has no Wayland equivalent).
 
 ## Edge cases that will bite a MyPod-only development cycle
 

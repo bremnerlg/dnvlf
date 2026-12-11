@@ -13,8 +13,9 @@ The work continues in two places:
 ## Resume here
 
 MyPod opens its main window on native Arch from a clean `install.sh` (see
-[Results on native Arch](#results-on-native-arch-omarchy-icu-78-hyper-v-guest-software-vulkan)). The R phase continues
-from the [Next steps](#next-steps).
+[Results on native Arch](#results-on-native-arch-omarchy-icu-78-hyper-v-guest-software-vulkan)), and the crashes and
+Windows-only device and shell calls met when interacting with it are fixed (F16). The R phase continues from the
+[Next steps](#next-steps).
 
 1. Pull dnvlf `mid-work/week1-arch`, then `DOTNET_SYSTEM_NET_DISABLEIPV6=1 ./install.sh` on Arch (the variable for F5).
 2. On a machine without a GPU on the PCI bus, run `./install-deps.sh` once more: it installs lavapipe (F13).
@@ -337,8 +338,46 @@ git -C deviceconfiguration diff deb0220d deb0220d^ -- MyPod/App.xaml | (cd ../fi
 - The title-bar icon is not scaled to the small-icon size (F12).
 - Win32 functions without a default return their failure value; none is called in the runs above (no
   `dnvlf: Win32 stand-in` line on stderr).
-- Paths built with backslashes create files whose names contain them:
-  `common/Documents/EZMetrology/MyPod\Logging\EZAnythingConsole.txt` (Week 1 plan, weeks 3 and 4).
+- MyPod's own reports call the managed DTR/RTS path "slower": its native-handle read expects a
+  `SafeFileHandle`, and the Unix serial stream holds a `SafeSerialDeviceHandle`. On Linux both paths are one
+  `ioctl` each.
+- Printing and calibration reports (XtraReports) are untested: LibreWPF's `PrintDialog` returns false.
+- The kiosk keyboard hook has no Wayland equivalent.
+
+### F16. Interacting with MyPod: the crashes and the Windows device and shell calls
+
+Clicking MyPod's menu toggles crashed it: the click handlers are `async void` and touch the UI after an
+`await`, and GLFW delivered input with no `DispatcherSynchronizationContext`, so the continuation ran on a
+pool thread; any handler exception then ended the process inside a native callback. `dnvlf audit` and the
+MyPod source gave the rest of the list. Each fix is its own commit with a test against a simulator
+(design R1, R7, R8, R9):
+
+| Problem | Fix |
+|---|---|
+| UI touched off the UI thread after `await`; a handler exception ends the process | `9fc1a34`, `fd20dd0`: GLFW events run as dispatcher work |
+| `Encoding.GetEncoding(1258)` fails, so every device connection fails; `Thread.Abort` throws | `9fc1a34`, `e193c10` |
+| "No LibreWinForms platform backend is registered" (DevExpress `AddMessageFilter`) | `95844f8` |
+| `SerialPort` not found | `7995aef`: System.IO.Ports in the framework |
+| WMI port listing throws; COM names, Windows error messages | `27ffdb5`, `7daaa92`, `2d6815f` |
+| Bluetooth: "ensure your adapter is enabled"; `BluetoothRemoveDevice` missing | `0e88143`: a BlueZ stack |
+| Logs in files named `MyPod\Logging\…`; `C:\Users\Public\…` not found | `83f18b9` |
+| `Process.Start(folder)`, documents and URLs throw; explorer, notepad, the kiosk restart | `e8f59a9` |
+| File dialogs always cancelled (no zenity or kdialog); their prompts end the app | `1509787`, `7da270d`: the XDG desktop portal |
+| Paste never sees text copied in other apps | `bfdae4f` |
+| DevExpress licence keys unread (BinaryFormatter) | `28d8a67` |
+| A maximized window dragged to the screen's corner (`GetCursorPos` (0, 0), no monitor information) | `3f1ff3a` |
+
+MyPod now starts with no unhandled exception and no `PlatformNotSupportedException` from WMI. The
+first-chance exceptions left in `exceptions.log` all happen, or are caught, the same way on Windows, or come
+from the test machine:
+
+- no BlueZ service or adapter on the test machine, so 32feet falls back to its Windows stacks and finds none;
+- the runtime probing for a `MyPod.deps.json`, the optional SDL backends of Silk.NET, a DevExpress theme
+  assembly that does not exist (DevExpress falls back), and a ProGPU path-atlas retry;
+- the DevExpress icon `NullReferenceException` that the F12 detour handles;
+- `EZAnythingConsole.txt` "used by another process": `EZMetrology.EZAnything/Console.cs` calls
+  `File.Create` without disposing the stream, which holds the file with `FileShare.None` until it is
+  finalized, so the `AppendAllText` after it is refused, as on Windows, and caught ("FileLock Error").
 
 ## Task list
 
@@ -359,8 +398,8 @@ git -C deviceconfiguration diff deb0220d deb0220d^ -- MyPod/App.xaml | (cd ../fi
 | 13 | The edge matrix (F8) as a public test with expected results, run by CI | done | WSL |
 | 15 | Push the msbuild fork's `dnvlf/10.0.4xx` and dnvlf `mid-work/week1-arch` | done: `f926b6d1e` and `686c987` | WSL |
 | 16 | MyPod's main window on native Arch (F12) | done | Arch |
-| 17 | Interact with MyPod: every tab, dialog and window, with `compat.log` and the stderr reports as the work list | pending | Arch |
-| 18 | Backslash paths (F15) | pending | Arch |
+| 17 | Interact with MyPod: every tab, dialog and window, with `compat.log` and the stderr reports as the work list | in progress: the crash causes and device calls are fixed (F16); a manual click-through on the desktop remains | Arch |
+| 18 | Backslash paths | done: `83f18b9` | Arch |
 | 19 | A debugging loop: portable PDBs, `dnvlf run --debug`, a breakpoint in MyPod source (Week 1 step 5) | pending | Arch |
 
 ### Task 7: the differences between the hand-patched prefix and `install.sh`
@@ -390,10 +429,12 @@ Work that no known project needs, taken up when nothing above is open.
 
 On Arch, in order:
 
-1. Task 17: open every tab, dialog and window of MyPod. Each new stop or fallback goes into F12 or F15 with
-   its commit. Watch stderr for `dnvlf: Win32 stand-in` lines: those are the functions to implement.
-2. Task 19: the debugging loop, which makes every later stop cheaper.
-3. Task 18: backslash paths.
+1. Task 17: open every tab, dialog and window of MyPod on the desktop (XTest cannot drive XWayland under
+   Hyprland, so this is by hand). Each new stop or fallback goes into F12, F15 or F16 with its commit. Watch
+   stderr for `dnvlf: Win32 stand-in` lines and run `dnvlf audit MyPod.exe` after each fix.
+2. Connect a real pod over USB serial and over Bluetooth, and flash one ESP: the simulators prove the
+   Windows API answers, not the hardware's timing.
+3. Task 19: the debugging loop, which makes every later stop cheaper.
 4. Native Debian: `install-deps.sh`, `install.sh`, the snapshot build and the run, to close the last row
    of "What is proven".
 
@@ -401,7 +442,7 @@ The dev loop used for the run work rebuilds only what changed instead of running
 
 - the startup hook: build `run/Dnvlf.Run.Hook` as `install.sh` does and copy its DLLs into the framework
   folder;
-- the Win32 stand-ins: the `cc` line of `install.sh` and the copy to the 16 names;
+- the Win32 stand-ins: the two `cc` lines of `install.sh` and the copy to the 18 names;
 - the framework's packages: the "Assembling the WPF runtime" step with the extra `PackageReference`.
 
 ## Assembly identity reader
