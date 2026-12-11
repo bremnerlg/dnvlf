@@ -81,6 +81,8 @@ internal static class ManagementPatch
         public Action<List<SerialDevice>, List<SerialDevice>> Subscription;
         public System.Collections.Concurrent.BlockingCollection<ManagementBaseObject> Waiting =
             new System.Collections.Concurrent.BlockingCollection<ManagementBaseObject>();
+        /// <summary>Whether the app reads events with WaitForNextEvent; only then are they queued.</summary>
+        public volatile bool Synchronous;
     }
 
     /// <summary>Installs the detours; called once System.Management has loaded.</summary>
@@ -360,8 +362,10 @@ internal static class ManagementPatch
     /// <summary>Waits for the next event of a watcher, starting it when needed.</summary>
     private static ManagementBaseObject WaitForNextEvent(ManagementEventWatcher self)
     {
+        WatcherState state = StateOf(self);
+        state.Synchronous = true;
         Start(self);
-        return StateOf(self).Waiting.Take();
+        return state.Waiting.Take();
     }
 
     /// <summary>Builds the events a change of ports means for a watcher's query and raises the matching ones.</summary>
@@ -405,7 +409,10 @@ internal static class ManagementPatch
             }
             EventArrivedEventArgs args = Create<EventArrivedEventArgs>();
             NewEvents.AddOrUpdate(args, item);
-            state.Waiting.Add(item);
+            if (state.Synchronous)
+            {
+                state.Waiting.Add(item);
+            }
             try
             {
                 state.Arrived?.Invoke(self, args);
