@@ -16,6 +16,7 @@ internal static class CompatPatches
     {
         Install("FrameworkDefaults", FrameworkDefaultsPatch.Install);
         Install("WindowsPath", WindowsPathPatch.Install);
+        Install("ProcessStart", ProcessStartPatch.Install);
         Install("GetFolderPath", FolderPathPatch.Install);
         Install("ThreadApartment", ThreadApartmentPatch.Install);
         Install("StrongNameKeyPair", StrongNamePatch.Install);
