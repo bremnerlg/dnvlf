@@ -23,15 +23,6 @@ internal static class AppAssemblyResolver
     /// <summary>Environment variable that disables loading the identity shims in the framework's shims folder.</summary>
     public const string NoIdentityShimsVariable = "DNVLF_NO_IDENTITY_SHIMS";
 
-    /// <summary>Name of the folder in the framework that holds the optional shim assemblies and libraries.</summary>
-    private const string ShimFolderName = "shims";
-
-    /// <summary>File name of the stand-in for the HASP dispatcher (see haspabsent.c).</summary>
-    private const string HaspAbsentLibrary = "libhaspabsent.so";
-
-    /// <summary>Part of the name of the HASP dispatcher that the managed Aladdin wrapper requests on Linux.</summary>
-    private const string HaspDispatcherMarker = "apidsp";
-
     /// <summary>Set once the handlers are registered, so a second call does nothing.</summary>
     private static bool installed;
 
@@ -60,7 +51,7 @@ internal static class AppAssemblyResolver
         bool identityShims = Environment.GetEnvironmentVariable(NoIdentityShimsVariable) != "1";
         if (identityShims)
         {
-            shimFolder = Path.Combine(Path.GetDirectoryName(typeof(AppAssemblyResolver).Assembly.Location), ShimFolderName);
+            shimFolder = Path.Combine(frameworkFolder, NativeProbe.ShimFolderName);
         }
         AssemblyLoadContext.Default.Resolving += OnResolving;
         AssemblyLoadContext.Default.ResolvingUnmanagedDll += OnResolvingUnmanagedDll;
@@ -127,12 +118,12 @@ internal static class AppAssemblyResolver
     /// <returns>Handle of the loaded library, otherwise <see cref="IntPtr.Zero"/>.</returns>
     private static IntPtr OnResolvingUnmanagedDll(Assembly assembly, string libraryName)
     {
-        if (libraryName.IndexOf(HaspDispatcherMarker, StringComparison.OrdinalIgnoreCase) >= 0)
+        if (NativeProbe.IsHaspDispatcher(libraryName))
         {
             return LoadHaspAbsent(assembly, libraryName);
         }
         string name = Path.GetFileName(libraryName);
-        foreach (string candidate in NativeCandidates(name))
+        foreach (string candidate in NativeProbe.Candidates(name, appFolder, frameworkFolder))
         {
             if (NativeLibrary.TryLoad(candidate, out IntPtr handle))
             {
@@ -142,34 +133,6 @@ internal static class AppAssemblyResolver
             }
         }
         return IntPtr.Zero;
-    }
-
-    /// <summary>
-    /// Returns the paths to try for a native library. First the framework's Win32 stand-in under its
-    /// lower-case name with ".dll.so": Windows matches library names without regard to case and adds
-    /// ".dll" itself, so <c>DllImport("UxTheme")</c>, <c>"User32.dll"</c> and <c>"gdi32"</c> all name a
-    /// stand-in, which the runtime's own probing does not find. Then the files beside the exe.
-    /// </summary>
-    /// <param name="name">Library name without its folder.</param>
-    /// <returns>Candidate paths, in probe order.</returns>
-    private static IEnumerable<string> NativeCandidates(string name)
-    {
-        string lower = name.ToLowerInvariant();
-        string standIn = lower.EndsWith(".dll", StringComparison.Ordinal) ? lower.Substring(0, lower.Length - ".dll".Length) : lower;
-        yield return Path.Combine(frameworkFolder, standIn + ".dll.so");
-        yield return Path.Combine(appFolder, name);
-        if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-        {
-            string stem = name.Substring(0, name.Length - ".dll".Length);
-            yield return Path.Combine(appFolder, stem + ".so");
-            yield return Path.Combine(appFolder, "lib" + stem + ".so");
-            yield return Path.Combine(appFolder, stem + ".dll.so");
-            yield return Path.Combine(appFolder, "lib" + stem + ".dll.so");
-        }
-        else if (name.EndsWith(".so", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return Path.Combine(appFolder, "lib" + name);
-        }
     }
 
     /// <summary>
@@ -185,7 +148,7 @@ internal static class AppAssemblyResolver
         {
             return IntPtr.Zero;
         }
-        string path = Path.Combine(shimFolder, HaspAbsentLibrary);
+        string path = Path.Combine(shimFolder, NativeProbe.HaspAbsentLibrary);
         if (!NativeLibrary.TryLoad(path, out IntPtr handle))
         {
             return IntPtr.Zero;

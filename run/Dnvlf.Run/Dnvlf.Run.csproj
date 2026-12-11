@@ -13,4 +13,8 @@
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <InvariantGlobalization>true</InvariantGlobalization>
     </PropertyGroup>
+    <ItemGroup>
+        <!-- The startup hook's native probe paths, so "dnvlf audit" checks what "dnvlf run" loads. -->
+        <Compile Include="../Dnvlf.Run.Hook/NativeProbe.cs" Link="NativeProbe.cs" />
+    </ItemGroup>
 </Project>

@@ -7,6 +7,7 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Text;
+using Dnvlf.Run.Hook;
 
 namespace Dnvlf.Run;
 
@@ -36,15 +37,6 @@ internal static class AuditCommand
 
     /// <summary>How many referencing assemblies the report names per item.</summary>
     private const int MaxReferrers = 4;
-
-    /// <summary>Folder in the framework that holds the identity shims.</summary>
-    private const string ShimFolder = "shims";
-
-    /// <summary>Part of the HASP dispatcher's library names; the hook answers them with <see cref="HaspAbsentLibrary"/>.</summary>
-    private const string HaspDispatcherMarker = "apidsp";
-
-    /// <summary>The hook's stand-in for the HASP dispatcher, in <see cref="ShimFolder"/>.</summary>
-    private const string HaspAbsentLibrary = "libhaspabsent.so";
 
     /// <summary>Attribute that marks code as supported only on the named platforms.</summary>
     private const string SupportedPlatformAttribute = "SupportedOSPlatformAttribute";
@@ -95,7 +87,7 @@ internal static class AuditCommand
         string netCoreFolder = FindNetCore(prefix, Locations.ReadNetCoreVersion(frameworkFolder));
 
         Dictionary<string, AssemblyFile> answers = new Dictionary<string, AssemblyFile>(StringComparer.OrdinalIgnoreCase);
-        AddFolder(answers, Path.Combine(frameworkFolder, ShimFolder));
+        AddFolder(answers, Path.Combine(frameworkFolder, NativeProbe.ShimFolderName));
         AddFolder(answers, frameworkFolder);
         AddFolder(answers, netCoreFolder);
         List<AssemblyFile> appAssemblies = AddFolder(answers, appFolder);
@@ -498,27 +490,24 @@ internal static class AuditCommand
     }
 
     /// <summary>
-    /// Loads a library as "dnvlf run" does: the HASP stand-in for the HASP dispatcher, the framework's Win32
-    /// stand-in for the lower-case name, then the app folder, then the system with .NET's name variants.
+    /// Loads a library as "dnvlf run" does: the runtime's own probing (the app folder, the framework folder
+    /// and the system, with .NET's name variants), then the startup hook's resolver (<see cref="NativeProbe"/>).
     /// </summary>
     private static bool TryLoadLibrary(string module, string appFolder, string frameworkFolder, out IntPtr library)
     {
-        string lower = module.ToLowerInvariant();
-        if (lower.Contains(HaspDispatcherMarker, StringComparison.Ordinal))
+        if (NativeProbe.IsHaspDispatcher(module))
         {
-            return NativeLibrary.TryLoad(Path.Combine(frameworkFolder, ShimFolder, HaspAbsentLibrary), out library);
+            return NativeLibrary.TryLoad(Path.Combine(frameworkFolder, NativeProbe.ShimFolderName, NativeProbe.HaspAbsentLibrary), out library);
         }
-        string stem = lower.EndsWith(".dll", StringComparison.Ordinal) ? lower.Substring(0, lower.Length - ".dll".Length) : lower;
-        string[] candidates =
+        string[] runtimeProbing =
         {
-            Path.Combine(frameworkFolder, stem + ".dll.so"),
-            Path.Combine(appFolder, module),
             Path.Combine(appFolder, module + ".so"),
             Path.Combine(appFolder, "lib" + module + ".so"),
-            Path.Combine(frameworkFolder, "lib" + stem + ".so"),
-            module, module + ".so", "lib" + module + ".so", "lib" + stem + ".so",
+            Path.Combine(frameworkFolder, module + ".so"),
+            Path.Combine(frameworkFolder, "lib" + module + ".so"),
+            module, module + ".so", "lib" + module + ".so",
         };
-        foreach (string candidate in candidates)
+        foreach (string candidate in runtimeProbing.Concat(NativeProbe.Candidates(module, appFolder, frameworkFolder)))
         {
             if ((!Path.IsPathRooted(candidate) || File.Exists(candidate)) && NativeLibrary.TryLoad(candidate, out library))
             {
