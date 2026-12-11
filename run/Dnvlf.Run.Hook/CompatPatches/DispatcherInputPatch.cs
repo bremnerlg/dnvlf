@@ -30,10 +30,15 @@ namespace Dnvlf.Compat;
 /// </summary>
 internal static class DispatcherInputPatch
 {
-    /// <summary>Host methods that GLFW callbacks call: input, window events, resize, render and close.</summary>
-    private static readonly string[] EventMethods =
+    /// <summary>Host methods that GLFW callbacks call (input, window events, resize, render and close), with their detours.</summary>
+    private static readonly (string Name, Delegate Detour)[] EventMethods =
     {
-        "OnPlatformInputReceived", "OnPlatformWindowEventReceived", "OnResize", "OnFramebufferResize", "OnRender", "OnClosing",
+        ("OnPlatformInputReceived", new DetourPlatformEvent(PlatformEventDetour)),
+        ("OnPlatformWindowEventReceived", new DetourPlatformEvent(PlatformEventDetour)),
+        ("OnResize", new DetourResize(ResizeDetour)),
+        ("OnFramebufferResize", new DetourResize(ResizeDetour)),
+        ("OnRender", new DetourRender(RenderDetour)),
+        ("OnClosing", new DetourClosing(ClosingDetour)),
     };
 
     /// <summary>Host method that pumps the GLFW events of one window.</summary>
@@ -48,6 +53,10 @@ internal static class DispatcherInputPatch
     /// <summary>Number of <c>PumpWindowEvents</c> calls running on this thread; above 0 inside GLFW callbacks.</summary>
     [ThreadStatic]
     private static int pumpDepth;
+
+    /// <summary>This thread's dispatcher, read when the outermost pump starts; null when it has none.</summary>
+    [ThreadStatic]
+    private static Dispatcher pumpDispatcher;
 
     /// <summary>The first exception no handler marked handled since the innermost pump began.</summary>
     [ThreadStatic]
@@ -92,74 +101,78 @@ internal static class DispatcherInputPatch
         Type host = typeof(ProGpuWpfWindowHost);
         for (int i = 0; i < EventMethods.Length; i++)
         {
-            MethodInfo method = host.GetMethod(EventMethods[i], HostMethodFlags)
-                ?? throw new MissingMethodException(host.FullName, EventMethods[i]);
-            hooks[i] = new Hook(method, DetourFor(EventMethods[i]));
+            MethodInfo method = host.GetMethod(EventMethods[i].Name, HostMethodFlags)
+                ?? throw new MissingMethodException(host.FullName, EventMethods[i].Name);
+            hooks[i] = new Hook(method, EventMethods[i].Detour);
         }
         MethodInfo pump = host.GetMethod(PumpMethod, HostMethodFlags) ?? throw new MissingMethodException(host.FullName, PumpMethod);
         hooks[EventMethods.Length] = new Hook(pump, new DetourPump(PumpDetour));
         Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: ProGpuWpfWindowHost events run as dispatcher work");
     }
 
-    /// <summary>Returns the detour delegate for one event method.</summary>
-    /// <param name="name">Name of the host method.</param>
-    /// <returns>The detour.</returns>
-    private static Delegate DetourFor(string name)
-    {
-        switch (name)
-        {
-            case "OnResize":
-            case "OnFramebufferResize":
-                return new DetourResize(ResizeDetour);
-            case "OnRender":
-                return new DetourRender(RenderDetour);
-            case "OnClosing":
-                return new DetourClosing(ClosingDetour);
-            default:
-                return new DetourPlatformEvent(PlatformEventDetour);
-        }
-    }
-
     /// <summary>Detour of the input and window-event methods.</summary>
     private static void PlatformEventDetour(OrigPlatformEvent orig, object host, object sender, object args)
     {
+        if (IsDirect())
+        {
+            orig(host, sender, args);
+            return;
+        }
         Route(() => orig(host, sender, args));
     }
 
     /// <summary>Detour of the resize methods.</summary>
     private static void ResizeDetour(OrigResize orig, object host, Vector2D<int> size)
     {
+        if (IsDirect())
+        {
+            orig(host, size);
+            return;
+        }
         Route(() => orig(host, size));
     }
 
     /// <summary>Detour of <c>OnRender</c>.</summary>
     private static void RenderDetour(OrigRender orig, object host, double deltaSeconds)
     {
+        if (IsDirect())
+        {
+            orig(host, deltaSeconds);
+            return;
+        }
         Route(() => orig(host, deltaSeconds));
     }
 
     /// <summary>Detour of <c>OnClosing</c>.</summary>
     private static void ClosingDetour(OrigClosing orig, object host)
     {
+        if (IsDirect())
+        {
+            orig(host);
+            return;
+        }
         Route(() => orig(host));
     }
 
     /// <summary>
-    /// Runs an event method. Inside a GLFW callback it runs as dispatcher work; an exception that no handler
-    /// marks handled is kept for <see cref="PumpDetour"/>. Called from managed code it runs unchanged.
+    /// Whether an event method runs unchanged: called from managed code rather than a GLFW callback, or on a
+    /// thread without a running dispatcher. Checked before <see cref="Route"/> so the direct path allocates nothing.
+    /// </summary>
+    private static bool IsDirect()
+    {
+        return pumpDepth == 0 || pumpDispatcher == null || pumpDispatcher.HasShutdownFinished;
+    }
+
+    /// <summary>
+    /// Runs an event method inside a GLFW callback as dispatcher work; an exception that no handler marks
+    /// handled is kept for <see cref="PumpDetour"/>.
     /// </summary>
     /// <param name="body">The call of the original event method.</param>
     private static void Route(Action body)
     {
-        Dispatcher dispatcher = Dispatcher.FromThread(Thread.CurrentThread);
-        if (pumpDepth == 0 || dispatcher == null || dispatcher.HasShutdownFinished)
-        {
-            body();
-            return;
-        }
         try
         {
-            dispatcher.Invoke(DispatcherPriority.Send, RunEventCallback, body);
+            pumpDispatcher.Invoke(DispatcherPriority.Send, RunEventCallback, body);
         }
         catch (Exception e)
         {
@@ -191,6 +204,10 @@ internal static class DispatcherInputPatch
     {
         ExceptionDispatchInfo outer = pending;
         pending = null;
+        if (pumpDepth == 0)
+        {
+            pumpDispatcher = Dispatcher.FromThread(Thread.CurrentThread);
+        }
         pumpDepth++;
         try
         {
