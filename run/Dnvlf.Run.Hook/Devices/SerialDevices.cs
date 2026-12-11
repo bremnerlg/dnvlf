@@ -111,13 +111,14 @@ internal static class SerialDevices
         lock (NumberLock)
         {
             Dictionary<string, int> numbers = ReadNumbers();
-            int before = numbers.Count;
-            HashSet<int> extraNumbers = new HashSet<int>();
+            Dictionary<string, int> before = new Dictionary<string, int>(numbers, StringComparer.Ordinal);
+            HashSet<int> reserved = new HashSet<int>();
             foreach (SerialDevice extra in ReadExtraPorts())
             {
-                extraNumbers.Add(ComNumber(extra.ComName));
+                reserved.Add(ComNumber(extra.ComName));
                 devices.Add(extra);
             }
+            List<(string Tty, SerialDevice Device)> ports = new List<(string, SerialDevice)>();
             foreach (string tty in ListTtys())
             {
                 SerialDevice device = Describe(tty);
@@ -125,10 +126,19 @@ internal static class SerialDevices
                 {
                     continue;
                 }
-                device.ComName = "COM" + AssignNumber(tty, numbers, extraNumbers).ToString(CultureInfo.InvariantCulture);
+                if (TryUartNumber(tty, out int uartNumber))
+                {
+                    reserved.Add(uartNumber);
+                }
+                ports.Add((tty, device));
+            }
+            Dictionary<string, string> byId = ReadByIdNames();
+            foreach ((string tty, SerialDevice device) in ports)
+            {
+                device.ComName = "COM" + AssignNumber(tty, numbers, reserved, byId).ToString(CultureInfo.InvariantCulture);
                 devices.Add(device);
             }
-            if (numbers.Count != before)
+            if (numbers.Count != before.Count || numbers.Any(pair => !before.TryGetValue(pair.Key, out int old) || old != pair.Value))
             {
                 WriteNumbers(numbers);
             }
@@ -289,15 +299,30 @@ internal static class SerialDevices
         return null;
     }
 
-    /// <summary>Gives a tty its COM number: ttyS&lt;n&gt; → n+1, else the remembered or the lowest free number.</summary>
-    private static int AssignNumber(string tty, Dictionary<string, int> numbers, HashSet<int> reserved)
+    /// <summary>The COM number of an on-board UART: ttyS&lt;n&gt; → n+1.</summary>
+    private static bool TryUartNumber(string tty, out int number)
     {
         if (tty.StartsWith("ttyS", StringComparison.Ordinal)
             && int.TryParse(tty.AsSpan("ttyS".Length), NumberStyles.None, CultureInfo.InvariantCulture, out int uart))
         {
-            return uart + 1;
+            number = uart + 1;
+            return true;
         }
-        string key = StableKey(tty);
+        number = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Gives a tty its COM number: ttyS&lt;n&gt; → n+1, else the remembered or the lowest free number that no
+    /// UART or extra port present holds.
+    /// </summary>
+    private static int AssignNumber(string tty, Dictionary<string, int> numbers, HashSet<int> reserved, Dictionary<string, string> byId)
+    {
+        if (TryUartNumber(tty, out int uartNumber))
+        {
+            return uartNumber;
+        }
+        string key = StableKey(tty, byId);
         if (numbers.TryGetValue(key, out int known) && !reserved.Contains(known))
         {
             return known;
@@ -317,19 +342,33 @@ internal static class SerialDevices
     /// Key that identifies the device behind a tty across plugs: its /dev/serial/by-id name (vendor, product
     /// and serial), else its sysfs device path (the USB port it is plugged into).
     /// </summary>
-    private static string StableKey(string tty)
+    /// <param name="tty">The tty, such as ttyUSB0.</param>
+    /// <param name="byId">tty to /dev/serial/by-id name, from <see cref="ReadByIdNames"/>.</param>
+    private static string StableKey(string tty, Dictionary<string, string> byId)
     {
+        if (byId.TryGetValue(tty, out string name))
+        {
+            return "by-id:" + name;
+        }
+        return "path:" + (Resolve(Path.Combine(TtyClassFolder, tty, "device")) ?? tty);
+    }
+
+    /// <summary>The /dev/serial/by-id links, read once per listing: the tty each names, to the link's name.</summary>
+    private static Dictionary<string, string> ReadByIdNames()
+    {
+        Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.Ordinal);
         if (Directory.Exists(ByIdFolder))
         {
             foreach (string link in Directory.EnumerateFileSystemEntries(ByIdFolder))
             {
-                if (LinkName(link) == tty)
+                string tty = LinkName(link);
+                if (tty != null)
                 {
-                    return "by-id:" + Path.GetFileName(link);
+                    names.TryAdd(tty, Path.GetFileName(link));
                 }
             }
         }
-        return "path:" + (Resolve(Path.Combine(TtyClassFolder, tty, "device")) ?? tty);
+        return names;
     }
 
     /// <summary>Ports named in DNVLF_COM_PORTS whose path exists (a link whose target is gone does not).</summary>
