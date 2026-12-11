@@ -67,7 +67,7 @@ jobs:
       - name: Install the packages LibreWPF needs
         run: |
           ./install-deps.sh
-          sudo apt-get install -y xvfb x11-utils libxtst6
+          sudo apt-get install -y xvfb x11-utils libxtst6 socat
 
       - name: Install dnvlf
         run: |
@@ -79,6 +79,9 @@ jobs:
 
       - name: Click InputWpf with real X input
         run: tests/run/run-inputwpf.sh "$RUNNER_TEMP/inputwpf"
+
+      - name: Serial ports and WMI device events against socat ports
+        run: tests/run/run-serialwmi.sh "$RUNNER_TEMP/serialwmi"
 
       - name: Keep the screenshot
         if: always()
