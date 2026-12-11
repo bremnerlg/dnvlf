@@ -200,7 +200,8 @@ dnvlf does not fork LibreWPF. Its part is what LibreWPF.Sdk does for an app that
 
 - *The framework:* `install.sh` builds a throwaway LibreWPF.Sdk app of the version in the `librewpf_version` column of `bands.tsv` and turns its output, without the app itself, into the shared framework `Dnvlf.WindowsDesktop.App` in `<prefix>/shared/Dnvlf.WindowsDesktop.App/<librewpf-version>/`:
 	- the managed and native LibreWPF files, and the `*.dll.so` Win32 stand-in libraries (module R7)
-	- LibreWinForms, of the version in the `librewinforms_version` column, restored together with LibreWPF so that NuGet picks one `System.Private.Windows.Core` for both, and `System.Management`, whose assembly off Windows throws `PlatformNotSupportedException` as a WMI failure
+	- LibreWinForms, of the version in the `librewinforms_version` column, with its ProGPU backend and `WindowsFormsIntegration`, restored together with LibreWPF so that NuGet picks one `System.Private.Windows.Core` for both
+	- `System.Management` and `System.IO.Ports`, which .NET does not ship in its shared framework; the startup hook answers their Windows-only members from Linux (R8)
 	- `Dnvlf.WindowsDesktop.App.deps.json`, which lists the managed assemblies as runtime assets and the native libraries as native assets, in the shape of `Microsoft.NETCore.App.deps.json`
 	- `Dnvlf.WindowsDesktop.App.runtimeconfig.json`, which references Microsoft.NETCore.App
 	- the startup hook
@@ -215,6 +216,14 @@ dnvlf does not fork LibreWPF. Its part is what LibreWPF.Sdk does for an app that
 	2. applies the `<bindingRedirect>` entries of `<app>.exe.config` when the binder cannot find the requested version
 	3. writes every assembly and native library that cannot be found to `$XDG_CACHE_HOME/dnvlf/<app>/missing.log`; this list is the work list for modules R7 and R8
 	4. with `DNVLF_EXIT_AFTER_RENDER=<ms>`, writes a `rendered` marker file next to the log when the main window has rendered, and ends the app with exit code 0 after that many milliseconds; tests use it to take their screenshot in between
+	5. installs the compat patches (`run/Dnvlf.Run.Hook/CompatPatches`): MonoMod detours of .NET, LibreWPF and library members whose behaviour differs from .NET Framework on Windows. Each writes `# compat patch installed: …` to `compat.log`, and every fallback it takes a line after it. Patches for an assembly that loads later (`System.Management`, `System.IO.Ports`, 32feet.NET) install when it loads. The patches for .NET Framework behaviour:
+		- *Dispatcher:* GLFW's input, window and render callbacks run as dispatcher work (`Dispatcher.Invoke` at `Send` priority), so a handler has the `DispatcherSynchronizationContext`, code after an `await` resumes on the UI thread, and an exception reaches `DispatcherUnhandledException` as on Windows. One still unhandled is rethrown after the event pump returns, so `AppDomain.UnhandledException` sees it instead of the process failing fast inside a native callback.
+		- *Defaults:* the legacy code pages (`CodePagesEncodingProvider`); `Thread.Abort`, which .NET does not support, interrupts the thread instead: one blocked in a wait, sleep or join gets `ThreadInterruptedException` there, one that is running gets it when it next blocks.
+		- *Licences:* the `.licenses` resource that the license compiler writes with BinaryFormatter is read with `System.Formats.Nrbf`, which creates no type from the payload, so licensed components find their keys.
+		- *Special folders and threads:* stand-ins for `CommonApplicationData` and the common documents and pictures folders under `~/.local/share/dnvlf/common`; `SetApartmentState(STA)` is accepted (without COM there is no apartment to enter), and `StrongNameKeyPair` can be created, as DevExpress does for its dynamic assemblies.
+		- *LibreWinForms:* its backend is registered (`ProGpuPlatform.Register`, `WindowsFormsHost.EnableWindowsFormsInterop`) before LibreWPF's, as LibreWPF.Sdk's bootstrap does, so `Application.AddMessageFilter` and `WindowsFormsHost` work.
+		- *DevExpress:* the popup, splash-screen and icon fixes of F12 in `checkpoint_week1.md`.
+- *`dnvlf audit <app.exe>`* reads the exe and the assemblies beside it with System.Reflection.Metadata, without running anything, and reports what will fail at run time: assemblies, types and members that the frameworks and the app folder do not define, calls into members marked Windows-only, and the libraries and entry points of the app's P/Invokes, against the stand-ins and system libraries. Its exit code is non-zero when an assembly, type or member is missing.
 - *Requirements on the machine:* ICU (LibreWPF fails with `CultureNotFoundException: en-us` in globalization-invariant mode), a Vulkan driver (Mesa's software driver, lavapipe, when there is no GPU), `libglfw3` and fontconfig.
 - *Known limits:*
 	- `RenderTargetBitmap` needs the native MIL library `wpfgfx_cor3.dll` of Windows, so an app cannot render itself to a bitmap; tests capture the window from the X server instead
@@ -248,19 +257,39 @@ Differences from Windows that tests have shown:
 - *Why:* third-party controls call Windows APIs directly (`user32`, `gdi32`, `kernel32`, `uxtheme`, `dwmapi`).
 - *What:* LibreWPF.Sdk compiles stand-in libraries for `user32`, `kernel32`, `gdi32`, `gdiplus`, `comdlg32`, `dwmapi`, `shell32` and `uxtheme` from one C source file. `install.sh` builds them the same way (they need `cc`) and puts them into the framework folder as `<name>.dll.so` and `lib<name>.dll.so`, where the .NET runtime finds them for `DllImport("user32.dll")`.
 - *Additions:* `run/shims/win32extra.c` holds the functions that LibreWPF's source does not implement and that apps call: what Windows returns on a default desktop where it has a default (`GetDoubleClickTime` 500 ms, `GetDpiForWindow` 96, `RtlMoveMemory`), otherwise the documented failure value, reported once on stderr as `dnvlf: Win32 stand-in <name> returns <value>`. `install.sh` links it into the same library as LibreWPF's source, so a function that LibreWPF also defines fails the link as a duplicate.
+- *Replacements:* where LibreWPF's answer is wrong for apps, `install.sh` compiles LibreWPF's source with the function renamed (`-DGetCursorPos=librewpf_GetCursorPos`), and `win32extra.c` defines it and falls back to the renamed one. `GetCursorPos`, `MonitorFromPoint` and `GetMonitorInfo` (filling `MONITORINFO` or `MONITORINFOEX` by `cbSize`) answer from LibreWPF's monitor service: the X server's pointer, on Wayland the last pointer position WPF saw in the app's windows, and the monitors in device pixels with the primary first as handle 1.
+- *Managed answers:* a stand-in reaches managed code through a function pointer that the startup hook passes to an exported setter (`dnvlf_set_screen_functions`, `dnvlf_set_bluetooth_remove_device`) of every stand-in it loads; until then the stand-in gives its own answer.
+- *Device functions:* `EscapeCommFunction` sets and clears DTR and RTS, and the break state, with `ioctl` on the file descriptor it is given, and `XON`/`XOFF` with `tcflow`. `BluetoothRemoveDevice` is a managed answer (R8).
 - *Names:* the startup hook resolves `DllImport("UxTheme")`, `"User32.dll"` and `"gdi32"` to the stand-in, as Windows matches library names without regard to case and adds `.dll` itself.
 - *Scope:* anything beyond those libraries is found by reading `missing.log` of the app.
 
-### R8. Application native libraries (dnvlf)
+### R8. Devices and application native libraries (dnvlf)
 
-- *What:* a per-application map from Windows DLL to Linux library, read by the startup hook. It is configuration, not code.
-- *Examples from MyPod:*
-	- the Sentinel HASP runtime, which its vendor ships for Linux
-	- Bluetooth through Windows sockets, which needs a shim onto BlueZ
+Apps reach devices through Windows APIs; the startup hook answers them with Linux drivers.
 
-### R9. Further platform features
+- *Serial ports (UART, USB serial):*
+	- `run/Dnvlf.Run.Hook/Devices/SerialDevices.cs` reads the ports from sysfs (`/sys/class/tty`: USB serial, CDC ACM, on-board UARTs with hardware, RFCOMM) and gives each the name, Plug and Play id and driver provider that Windows shows (`Silicon Labs CP210x USB to UART Bridge (COM3)`, `USB\VID_10C4&PID_EA60\0001`).
+	- COM numbers are stable, as Windows' COM Name Arbiter keeps them: `ttyS<n>` is `COM<n+1>`, and any other port keeps the number it was first given (the lowest free from COM3), recorded in `~/.local/share/dnvlf/devices/com-ports.tsv` by its `/dev/serial/by-id` name or sysfs path. `DNVLF_COM_PORTS="COM9=/path[,VID:PID];…"` adds ports such as a simulator's pseudo-terminal.
+	- `SerialPort` lists and opens ports by their COM names and keeps the Windows exception messages for a missing or busy port. On ports without modem lines (pseudo-terminals, some CDC devices) DTR and RTS changes are accepted and CTS, DSR and CD read as off, as Windows virtual COM drivers answer.
+	- WMI: the queries and event watchers of `System.Management` that list and watch serial ports (`Win32_PnPEntity`, `Win32_SerialPort`, `Win32_DeviceChangeEvent`, `__InstanceCreationEvent` and its siblings) are answered from the same table and from inotify on `/dev`, with a WQL subset (`SELECT … FROM … [WITHIN n] [WHERE …]` with `AND`, `OR`, `NOT`, the comparisons and `LIKE`). Other classes give an empty result, with a `compat.log` line.
+	- `install-deps.sh` adds the user to the group that owns serial devices (`uucp` on Arch, `dialout` on Debian), since Windows lets any user open a COM port.
+- *Bluetooth:* 32feet.NET 3.5 knows only the Windows stacks. The hook puts a BlueZ stack first in its factory list (`run/Dnvlf.Run.Hook/Bluetooth`), over D-Bus with Tmds.DBus.Protocol:
+	- the radio is `org.bluez.Adapter1`; discovery runs for the Windows inquiry time and reports devices with their names, addresses, pairing state and RSSI;
+	- pairing with a PIN answers BlueZ through an `org.bluez.Agent1` the stack registers;
+	- the Serial Port Profile connects through a client `Profile1`: `Device1.ConnectProfile` makes BlueZ hand over the RFCOMM socket, which becomes the stream the app reads and writes;
+	- `BluetoothAPIs.dll!BluetoothRemoveDevice` removes the device through the same stack.
+	Without a reachable BlueZ or an adapter, the original stacks run and fail as on a Windows PC without a radio. `install-deps.sh` installs BlueZ and enables `bluetooth.service`.
+- *Application native libraries:* a per-application map from Windows DLL to Linux library, read by the startup hook. The Sentinel HASP runtime of MyPod is the example; its vendor ships it for Linux, and until it is mapped the hook answers "no key" (`run/shims/haspabsent.c`).
 
-Clipboard and drag-and-drop, input methods, accessibility (UI Automation to AT-SPI), printing (XPS to CUPS), Windows Forms hosting, and the web browser control.
+### R9. Windows shell semantics
+
+What a Windows desktop does for an app, done by the startup hook with the Linux desktop's services:
+
+- *Paths:* `Path.GetFullPath`, which every file and folder API calls, and the file-name helpers of `Path` turn backslashes into slashes and map drives: `C:\Users\Public` to the common-folder stand-in, `C:\ProgramData` to its stand-in, `C:\Users\<name>` to the home folder, the rest of a drive to `~/.local/share/dnvlf/drive_<letter>`. A translated path that does not exist is looked up again without regard to case. Paths without a backslash or a colon pass unchanged.
+- *`Process.Start`:* `UseShellExecute` defaults to true as on .NET Framework, so folders, documents and URLs open with `xdg-open`; `explorer.exe` and `notepad.exe` open their argument; another .NET Framework exe runs with `dnvlf run`. A child does not inherit the variables `dnvlf run` set for the app.
+- *File dialogs:* `OpenFileDialog`, `SaveFileDialog` and folder dialogs ask the XDG desktop portal (`org.freedesktop.portal.FileChooser`) with the title, the filters (letters matched in either case, as Windows does), the selected filter, the start folder and the suggested name; a saved name without an extension gets `DefaultExt`. Without a session bus or a portal, LibreWPF's own dialog (zenity or kdialog) runs.
+- *Clipboard:* LibreWPF keeps what it read from the system clipboard; the hook reads it again, at most once a second, when another app has copied since.
+- *Not done:* drag-and-drop between apps, input methods, accessibility (UI Automation to AT-SPI), printing (XPS to CUPS; LibreWPF's `PrintDialog` returns false), and the web browser control.
 
 ### KDE Plasma
 
@@ -305,6 +334,16 @@ Clipboard and drag-and-drop, input methods, accessibility (UI Automation to AT-S
 - **Unchanged projects only.** Builds use fresh, unmodified clones in a folder with no `Directory.Build.props` or `.targets` above it, because MSBuild silently imports those from parent folders.
 - **Windows is the reference.** Build results come from the B4 comparison against a Windows build. Run results are compared against the same application on Windows: test results, and screenshots of its windows.
 - **Run tests.** `tests/run/run-classicwpf.sh` builds `tests/ClassicWpf`, runs it with `dnvlf run` under Xvfb, captures its window and compares the picture with a screenshot of the same exe on Windows (`tests/run/compare.py`). Because the frame size and the fonts differ, it compares the position of the ink and the background colour, not the pixels, and reports the size difference as its own check.
+- **Run behaviour tests.** Each builds a .NET Framework test app with `msbvlf`, runs it with `dnvlf run` against real Linux services or simulators of them, and checks what the app observes. The band workflow runs them all.
+
+	| Runner | App | Against | Checks |
+	|---|---|---|---|
+	| `run-inputwpf.sh` | `tests/InputWpf` | Xvfb, real clicks through XTest (`xclick.py`) | synchronization context and exception routing in a click handler, code page 1258, `Thread.Abort`, `GetCursorPos` and the monitor functions |
+	| `run-serialwmi.sh` | `tests/SerialWmi` | `socat` pseudo-terminal pairs as COM ports | port names, WMI queries and device events, modem lines, data, Windows error messages, `EscapeCommFunction` |
+	| `run-bluetooth.sh` | `tests/BluetoothSpp` | `bluez-sim.py`, a bluetoothd stand-in on a private system bus | radio, discovery, PIN pairing, SPP data, `BluetoothRemoveDevice` |
+	| `run-windowsshell.sh` | `tests/WindowsShell` | a scratch home, a recording `xdg-open`, file-backed clipboard programs | Windows paths, `Process.Start`, the clipboard |
+	| `run-filedialogs.sh` | `tests/FileDialogs` | `portal-sim.py`, a desktop portal on a private session bus | open, cancel and save, and what the portal was asked |
+	| `run-licensekeys.sh` | `tests/LicenseKeys` | a `.licenses` resource written by `make-licenses.py` | the stored licence key reaches `LicenseManager` |
 - **Upstream tests.** Each fork's own tests for the changed areas pass on Linux and on Windows.
 
 ## Prior art
