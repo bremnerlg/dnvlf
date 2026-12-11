@@ -86,6 +86,9 @@ jobs:
       - name: Bluetooth through BlueZ against a simulated bluetoothd
         run: tests/run/run-bluetooth.sh "$RUNNER_TEMP/bluetooth"
 
+      - name: Windows paths and Process.Start
+        run: tests/run/run-windowsshell.sh "$RUNNER_TEMP/windowsshell"
+
       - name: Keep the screenshot
         if: always()
         uses: actions/upload-artifact@v4
