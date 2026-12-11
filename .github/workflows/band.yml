@@ -92,6 +92,9 @@ jobs:
       - name: File dialogs through a simulated desktop portal
         run: tests/run/run-filedialogs.sh "$RUNNER_TEMP/filedialogs"
 
+      - name: Licence keys from a .licenses resource
+        run: tests/run/run-licensekeys.sh "$RUNNER_TEMP/licensekeys"
+
       - name: Keep the screenshot
         if: always()
         uses: actions/upload-artifact@v4
