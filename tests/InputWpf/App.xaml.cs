@@ -95,11 +95,12 @@ namespace InputWpf
         public static void Report(string clickContext, bool accessAfterAwait, ScreenProbe.Result screen, bool dialogOpened)
         {
             bool pass = clickContext == "DispatcherSynchronizationContext" && accessAfterAwait && syncExceptionHandled
-                && legacyCodePage && abortEndsThread && screen.CursorMatches && screen.MonitorMatches && dialogOpened;
+                && legacyCodePage && abortEndsThread && screen.CursorMatches && screen.MonitorMatches && screen.WindowMatches && dialogOpened;
             Console.WriteLine("RESULT click-context=" + clickContext + " access-after-await=" + accessAfterAwait
                 + " sync-exception-handled=" + syncExceptionHandled + " code-page-1258=" + legacyCodePage
                 + " abort-ends-thread=" + abortEndsThread + " cursor=" + screen.CursorMatches + " (" + screen.Cursor + ")"
-                + " monitor=" + screen.MonitorMatches + " (" + screen.Monitor + ")" + " modal-dialog=" + dialogOpened);
+                + " monitor=" + screen.MonitorMatches + " (" + screen.Monitor + ")"
+                + " window-rect=" + screen.WindowMatches + " (" + screen.Window + ")" + " modal-dialog=" + dialogOpened);
             if (accessAfterAwait)
             {
                 Current.Shutdown(pass ? ExitPass : ExitFail);

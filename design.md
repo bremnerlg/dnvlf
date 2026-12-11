@@ -338,7 +338,7 @@ What a Windows desktop does for an app, done by the startup hook with the Linux 
 
 	| Runner | App | Against | Checks |
 	|---|---|---|---|
-	| `run-inputwpf.sh` | `tests/InputWpf` | Xvfb, real clicks through XTest (`xclick.py`) | synchronization context and exception routing in a click handler, code page 1258, `Thread.Abort`, `GetCursorPos` and the monitor functions |
+	| `run-inputwpf.sh` | `tests/InputWpf` | Xvfb, real clicks through XTest (`xclick.py`) | synchronization context and exception routing in a click handler, code page 1258, `Thread.Abort`, `GetCursorPos`, the monitor functions, `GetWindowRect` and `GetClientRect`, a modal dialog without a window manager |
 	| `run-serialwmi.sh` | `tests/SerialWmi` | `socat` pseudo-terminal pairs as COM ports | port names, WMI queries and device events, modem lines, data, Windows error messages, `EscapeCommFunction` |
 	| `run-bluetooth.sh` | `tests/BluetoothSpp` | `bluez-sim.py`, a bluetoothd stand-in on a private system bus | radio, discovery, PIN pairing, SPP data, `BluetoothRemoveDevice` |
 	| `run-windowsshell.sh` | `tests/WindowsShell` | a scratch home, a recording `xdg-open`, file-backed clipboard programs | Windows paths, `Process.Start`, the clipboard |
