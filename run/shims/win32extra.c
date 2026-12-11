@@ -15,6 +15,8 @@
  * Build: cc -shared -fPIC -O2 -fvisibility=hidden -o user32.dll.so ProGPU.Wpf.Sdk.Win32Compat.c win32extra.c
  */
 #include <stdint.h>
+#include <sys/ioctl.h>
+#include <termios.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -160,7 +162,38 @@ FAILS(handle_t, CreateFileMappingA, 0, "NULL")
 FAILS(handle_t, CreateFileMappingW, 0, "NULL")
 FAILS(handle_t, MapViewOfFile, 0, "NULL")
 FAILS(int32_t, UnmapViewOfFile, 0, "FALSE")
-FAILS(int32_t, EscapeCommFunction, 0, "FALSE")
+/* EscapeCommFunction function numbers (winbase.h). */
+#define SETXOFF 1
+#define SETXON 2
+#define SETRTS 3
+#define CLRRTS 4
+#define SETDTR 5
+#define CLRDTR 6
+#define SETBREAK 8
+#define CLRBREAK 9
+
+/*
+ * EscapeCommFunction on a serial port's file descriptor (a SafeFileHandle on Linux holds one): modem lines
+ * with TIOCMBIS/TIOCMBIC, break with TIOCSBRK/TIOCCBRK, XOFF/XON with tcflow. Returns FALSE with errno set
+ * (read by Marshal.GetLastWin32Error) when the device refuses, and for RESETDEV, which Windows documents as
+ * printer-only.
+ */
+EXPORT int32_t EscapeCommFunction(intptr_t handle, uint32_t function)
+{
+	int fd = (int)handle;
+	int line;
+	switch (function) {
+	case SETRTS: line = TIOCM_RTS; return ioctl(fd, TIOCMBIS, &line) == 0;
+	case CLRRTS: line = TIOCM_RTS; return ioctl(fd, TIOCMBIC, &line) == 0;
+	case SETDTR: line = TIOCM_DTR; return ioctl(fd, TIOCMBIS, &line) == 0;
+	case CLRDTR: line = TIOCM_DTR; return ioctl(fd, TIOCMBIC, &line) == 0;
+	case SETBREAK: return ioctl(fd, TIOCSBRK) == 0;
+	case CLRBREAK: return ioctl(fd, TIOCCBRK) == 0;
+	case SETXOFF: return tcflow(fd, TCOOFF) == 0;
+	case SETXON: return tcflow(fd, TCOON) == 0;
+	default: return 0;
+	}
+}
 FAILS(uint32_t, GetModuleFileName, 0, "0")
 FAILS(uint32_t, GetModuleFileNameA, 0, "0")
 FAILS(uint32_t, GetModuleFileNameW, 0, "0")

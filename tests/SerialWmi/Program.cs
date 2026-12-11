@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Ports;
 using System.Linq;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
@@ -23,6 +24,14 @@ namespace SerialWmi
     {
         /// <summary>How long to wait for a device event.</summary>
         private const int EventTimeoutMilliseconds = 10000;
+
+        /// <summary>EscapeCommFunction: set break, clear break, assert DTR.</summary>
+        private const int SetBreak = 8, ClearBreak = 9, SetDtr = 5;
+
+        /// <summary>kernel32's call that changes one line of a serial port.</summary>
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool EscapeCommFunction(IntPtr handle, int function);
 
         /// <summary>Checks that failed.</summary>
         private static int failures;
@@ -56,6 +65,7 @@ namespace SerialWmi
 
             CheckHotplug(folder);
             CheckPort(peer);
+            CheckEscapeCommFunction(peer);
 
             Console.WriteLine("RESULT failures=" + failures);
             return failures;
@@ -123,6 +133,23 @@ namespace SerialWmi
                 Exception busy = Catch(() => new SerialPort("COM9").Open());
                 Check("busy port: UnauthorizedAccessException as on Windows",
                     busy is UnauthorizedAccessException && busy.Message == "Access to the port 'COM9' is denied.", Describe(busy));
+            }
+        }
+
+        /// <summary>
+        /// EscapeCommFunction on the file descriptor of a pseudo-terminal: break works, DTR fails with ENOTTY,
+        /// as a driver without modem lines refuses it.
+        /// </summary>
+        private static void CheckEscapeCommFunction(string path)
+        {
+            using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite))
+            {
+                IntPtr handle = stream.SafeFileHandle.DangerousGetHandle();
+                bool breakDone = EscapeCommFunction(handle, SetBreak) && EscapeCommFunction(handle, ClearBreak);
+                bool dtrDone = EscapeCommFunction(handle, SetDtr);
+                int error = Marshal.GetLastWin32Error();
+                Check("EscapeCommFunction: break set and cleared, DTR refused on a pseudo-terminal",
+                    breakDone && !dtrDone && error == 25, "break=" + breakDone + " dtr=" + dtrDone + " error=" + error);
             }
         }
 
