@@ -42,7 +42,7 @@ internal static class SerialDeviceWatcher
             {
                 return;
             }
-            known = SerialDevices.List().ToDictionary(device => device.DevNode, StringComparer.Ordinal);
+            known = ByDevNode(SerialDevices.List());
             settleTimer = new Timer(OnSettled);
             watchers = new List<FileSystemWatcher>();
             foreach (string folder in SerialDevices.WatchedFolders())
@@ -103,7 +103,7 @@ internal static class SerialDeviceWatcher
             {
                 return;
             }
-            Dictionary<string, SerialDevice> now = SerialDevices.List().ToDictionary(device => device.DevNode, StringComparer.Ordinal);
+            Dictionary<string, SerialDevice> now = ByDevNode(SerialDevices.List());
             added = now.Values.Where(device => !known.ContainsKey(device.DevNode)).ToList();
             removed = known.Values.Where(device => !now.ContainsKey(device.DevNode)).ToList();
             known = now;
@@ -113,5 +113,16 @@ internal static class SerialDeviceWatcher
         {
             handlers?.Invoke(added, removed);
         }
+    }
+
+    /// <summary>Ports by device node; a node listed twice (DNVLF_COM_PORTS naming a sysfs port) keeps its first entry.</summary>
+    private static Dictionary<string, SerialDevice> ByDevNode(List<SerialDevice> devices)
+    {
+        Dictionary<string, SerialDevice> byNode = new Dictionary<string, SerialDevice>(StringComparer.Ordinal);
+        foreach (SerialDevice device in devices)
+        {
+            byNode.TryAdd(device.DevNode, device);
+        }
+        return byNode;
     }
 }
