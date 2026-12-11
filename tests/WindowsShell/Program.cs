@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows;
 
 namespace WindowsShell
 {
@@ -11,7 +13,8 @@ namespace WindowsShell
     /// drive paths reach real files, names match without regard to case, the Path name helpers split at
     /// backslashes, and Process.Start opens folders, URLs and explorer targets with the shell (a recording
     /// xdg-open from run-windowsshell.sh) and runs a .NET Framework exe through dnvlf run, without this app's
-    /// startup hook twice. Run with HOME and the current folder set to a scratch folder.
+    /// startup hook twice; the clipboard follows copies made in other apps (fake clipboard programs on PATH keep
+    /// the clipboard in $HOME/clip.txt). Run with HOME and the current folder set to a scratch folder.
     /// Prints one CHECK line per check and exits with the number of failed checks.
     /// </summary>
     internal static class Program
@@ -19,6 +22,10 @@ namespace WindowsShell
         /// <summary>Checks that failed.</summary>
         private static int failures;
 
+        /// <summary>How long the clipboard check waits for the patch's next read of the system clipboard.</summary>
+        private const int ClipboardRecheckMilliseconds = 1200;
+
+        [STAThread]
         private static int Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "child")
@@ -61,6 +68,19 @@ namespace WindowsShell
             string hooks = File.Exists(marker) ? File.ReadAllText(marker) : null;
             Check("a .NET Framework exe runs through dnvlf run, with the hook once",
                 exited && child.ExitCode == 0 && hooks != null && Regex.Matches(hooks, "Dnvlf.Run.Hook.dll").Count == 1, hooks ?? "no marker");
+
+            string clip = Path.Combine(home, "clip.txt");
+            File.WriteAllText(clip, "first");
+            Check("Clipboard.GetText reads another app's copy", Clipboard.GetText() == "first", Clipboard.GetText());
+            File.WriteAllText(clip, "second");
+            Thread.Sleep(ClipboardRecheckMilliseconds);
+            Check("a later copy in another app replaces it", Clipboard.GetText() == "second", Clipboard.GetText());
+            Clipboard.SetText("mine");
+            Check("the app's own copy reaches the system clipboard and reads back",
+                File.ReadAllText(clip) == "mine" && Clipboard.GetText() == "mine", File.ReadAllText(clip));
+            File.WriteAllText(clip, "third");
+            Thread.Sleep(ClipboardRecheckMilliseconds);
+            Check("another app's copy replaces the app's own copy", Clipboard.GetText() == "third", Clipboard.GetText());
 
             Console.WriteLine("RESULT failures=" + failures);
             return failures;

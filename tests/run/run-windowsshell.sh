@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds tests/WindowsShell with msbvlf and runs it with "dnvlf run" in a scratch HOME, with a recording
-# xdg-open first on PATH. Passes when every CHECK line passes. dnvlf and msbvlf must be on PATH.
+# xdg-open and file-backed clipboard programs first on PATH. Passes when every CHECK line passes. dnvlf and msbvlf must be on PATH.
 #
 # usage: run-windowsshell.sh [output-folder]
 #   output-folder  where the build, the scratch home and the logs go (default: a new temporary folder)
@@ -23,7 +23,18 @@ cat > "$WORK/bin/xdg-open" <<'SCRIPT'
 #!/bin/sh
 printf '%s\n' "$1" >> "$HOME/opened.txt"
 SCRIPT
-chmod +x "$WORK/bin/xdg-open"
+# Clipboard programs that keep the clipboard in $HOME/clip.txt.
+for name in wl-copy wl-paste xclip xsel; do
+	cat > "$WORK/bin/$name" <<'SCRIPT'
+#!/bin/sh
+case "$0 $*" in
+	*wl-copy*|*"-selection clipboard") cat > "$HOME/clip.txt" ;;
+	*xsel*--input*) cat > "$HOME/clip.txt" ;;
+	*) cat "$HOME/clip.txt" 2>/dev/null ;;
+esac
+SCRIPT
+done
+chmod +x "$WORK/bin/"*
 launcher=$(command -v dnvlf)
 
 status=0
