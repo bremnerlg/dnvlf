@@ -21,6 +21,7 @@ internal static class CompatPatches
         Install("ThreadApartment", ThreadApartmentPatch.Install);
         Install("StrongNameKeyPair", StrongNamePatch.Install);
         Install("DispatcherInput", DispatcherInputPatch.Install);
+        Install("PortalFileDialog", PortalFileDialogPatch.Install);
         Install("DevExpress", DevExpressPatches.Install);
         DevExpressPatches.InstallOnLoad();
         InstallOnLoad("System.Management", "Management", ManagementPatch.Install);
