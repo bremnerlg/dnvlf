@@ -682,14 +682,17 @@ internal static class BluetoothSockets
     public static Socket FromHandle(SafeFileHandle handle)
     {
         int fd = (int)handle.DangerousGetHandle();
+        SafeSocketHandle wrapped = new SafeSocketHandle(fd, true);
         try
         {
-            Socket direct = new Socket(new SafeSocketHandle(fd, true));
+            Socket direct = new Socket(wrapped);
             handle.SetHandleAsInvalid();
             return direct;
         }
         catch (Exception e) when (e is SocketException || e is NotSupportedException || e is ArgumentException)
         {
+            // The relay below owns the descriptor now; the rejected wrapper must not close it when finalized.
+            wrapped.SetHandleAsInvalid();
         }
         int[] pair = new int[2];
         if (socketpair(UnixFamily, StreamType, 0, pair) != 0)
