@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using Dnvlf.Run.Hook;
 using MonoMod.RuntimeDetour;
 
@@ -30,9 +31,6 @@ namespace Dnvlf.Compat;
 /// </summary>
 internal static class WindowsPathPatch
 {
-    /// <summary>Folder under home that holds the per-user stand-ins of machine-wide folders.</summary>
-    private const string CommonRoot = ".local/share/dnvlf/common";
-
     /// <summary>Folder under home that holds the stand-ins of drives.</summary>
     private const string DriveRootPrefix = ".local/share/dnvlf/drive_";
 
@@ -47,6 +45,9 @@ internal static class WindowsPathPatch
 
     /// <summary>Translations already logged.</summary>
     private static readonly ConcurrentDictionary<string, bool> Logged = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+
+    /// <summary>Number of entries in <see cref="Logged"/>; ConcurrentDictionary.Count takes every lock.</summary>
+    private static int loggedCount;
 
     /// <summary>Folders <see cref="EnsureFolder"/> has created.</summary>
     private static readonly ConcurrentDictionary<string, bool> Created = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
@@ -77,13 +78,13 @@ internal static class WindowsPathPatch
 
     /// <summary>
     /// GetFullPath of a translated path; a Windows path that is relative is matched without regard to case
-    /// once it is absolute.
+    /// once it is absolute (<see cref="Translate"/> has matched an absolute one already).
     /// </summary>
     private static string GetFullPathDetour(Func<string, string> orig, string value)
     {
         string translated = Translate(value);
         string full = orig(translated);
-        if (ReferenceEquals(translated, value) || Access(full, ExistsMode) == 0)
+        if (ReferenceEquals(translated, value) || Path.IsPathRooted(translated) || Access(full, ExistsMode) == 0)
         {
             return full;
         }
@@ -111,8 +112,9 @@ internal static class WindowsPathPatch
             return translated;
         }
         string resolved = Access(translated, ExistsMode) == 0 ? translated : MatchCase(translated);
-        if (Logged.Count < MaxLoggedTranslations && Logged.TryAdd(path, true))
+        if (Volatile.Read(ref loggedCount) < MaxLoggedTranslations && Logged.TryAdd(path, true))
         {
+            Interlocked.Increment(ref loggedCount);
             Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT path " + path + " -> " + resolved);
         }
         return resolved;
@@ -142,7 +144,7 @@ internal static class WindowsPathPatch
         string[] parts = rest.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (letter == 'c' && parts.Length >= 2 && Is(parts[0], "Users") && Is(parts[1], "Public"))
         {
-            string common = Path.Combine(home, CommonRoot);
+            string common = Path.Combine(home, FolderPathPatch.CommonRoot);
             EnsureFolder(Path.Combine(common, "Documents"));
             return Join(common, parts.Skip(2));
         }

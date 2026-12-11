@@ -23,7 +23,7 @@ namespace Dnvlf.Compat;
 internal static class FolderPathPatch
 {
     /// <summary>Folder under the user's home that holds the per-user stand-ins for machine-wide folders.</summary>
-    private const string CommonRoot = ".local/share/dnvlf/common";
+    internal const string CommonRoot = ".local/share/dnvlf/common";
 
     /// <summary>Folder under <see cref="CommonRoot"/> that stands in for C:\ProgramData.</summary>
     private const string ProgramDataName = "ProgramData";
