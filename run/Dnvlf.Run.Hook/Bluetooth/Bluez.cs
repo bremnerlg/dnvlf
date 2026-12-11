@@ -144,10 +144,27 @@ internal static class Bluez
         return devices;
     }
 
+    /// <summary>Inquiry length of the Microsoft stack: 8 units of 1.28 s.</summary>
+    public static readonly TimeSpan DefaultInquiryLength = TimeSpan.FromSeconds(10.24);
+
     /// <summary>A device by its address ("AA:BB:CC:DD:EE:FF"); null when BlueZ does not know it.</summary>
     public static BluezDevice FindDevice(string adapterPath, string address)
     {
         return Devices(adapterPath).FirstOrDefault(device => string.Equals(device.Address, address, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A device of the first adapter by its address; null when there is no adapter or BlueZ does not know it.</summary>
+    public static BluezDevice FindDevice(string address)
+    {
+        string adapterPath = FindAdapter()?.Path;
+        return adapterPath == null ? null : FindDevice(adapterPath, address);
+    }
+
+    /// <summary>A device by its address, looked for with an inquiry of the given length when BlueZ does not know it.</summary>
+    public static BluezDevice FindOrDiscover(string adapterPath, string address, TimeSpan length)
+    {
+        return FindDevice(adapterPath, address)
+            ?? Discover(adapterPath, length, address).FirstOrDefault(device => string.Equals(device.Address, address, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -665,7 +682,7 @@ internal static class BluetoothSockets
     private static extern nint read(int fd, byte[] buffer, nint count);
 
     [DllImport("libc", SetLastError = true)]
-    private static extern nint write(int fd, byte[] buffer, nint count);
+    private static extern nint write(int fd, ref byte buffer, nint count);
 
     [DllImport("libc", SetLastError = true)]
     private static extern int close(int fd);
@@ -744,8 +761,7 @@ internal static class BluetoothSockets
             nint offset = 0;
             while (offset < count)
             {
-                byte[] chunk = offset == 0 ? buffer : buffer.Skip((int)offset).Take((int)(count - offset)).ToArray();
-                nint written = write(to, chunk, count - offset);
+                nint written = write(to, ref buffer[offset], count - offset);
                 if (written <= 0)
                 {
                     return;

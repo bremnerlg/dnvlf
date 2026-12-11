@@ -89,12 +89,6 @@ internal sealed class BluezFactory : BluetoothFactory
     {
     }
 
-    /// <summary>Path of the adapter in use; throws as a missing radio does on Windows.</summary>
-    public static string AdapterPath()
-    {
-        return Bluez.FindAdapter()?.Path ?? throw new PlatformNotSupportedException("No Bluetooth adapter.");
-    }
-
     /// <summary>"AA:BB:CC:DD:EE:FF" of a 32feet address.</summary>
     public static string Text(BluetoothAddress address)
     {
@@ -190,8 +184,7 @@ internal sealed class BluezDeviceInfo : IBluetoothDeviceInfo
 
     public void Refresh()
     {
-        BluezAdapter adapter = Bluez.FindAdapter();
-        device = adapter == null ? null : Bluez.FindDevice(adapter.Path, BluezFactory.Text(address));
+        device = Bluez.FindDevice(BluezFactory.Text(address));
     }
 
     public void SetServiceState(Guid service, bool state, bool throwOnError)
@@ -219,9 +212,6 @@ internal sealed class BluezDeviceInfo : IBluetoothDeviceInfo
 /// <summary>An RFCOMM client on BlueZ.</summary>
 internal sealed class BluezClient : IBluetoothClient
 {
-    /// <summary>Inquiry length of the Microsoft stack: 8 units of 1.28 s.</summary>
-    private static readonly TimeSpan DefaultInquiryLength = TimeSpan.FromSeconds(10.24);
-
     /// <summary>The General Inquiry Access Code.</summary>
     private const int GeneralInquiryAccessCode = 0x9E8B33;
 
@@ -269,7 +259,7 @@ internal sealed class BluezClient : IBluetoothClient
         }
     }
 
-    public TimeSpan InquiryLength { get; set; } = DefaultInquiryLength;
+    public TimeSpan InquiryLength { get; set; } = Bluez.DefaultInquiryLength;
 
     public int InquiryAccessCode { get; set; } = GeneralInquiryAccessCode;
 
@@ -293,8 +283,7 @@ internal sealed class BluezClient : IBluetoothClient
         }
         string adapterPath = AdapterPathOrNetworkDown();
         string text = BluezFactory.Text(remoteEP.Address);
-        BluezDevice device = Bluez.FindDevice(adapterPath, text)
-            ?? Bluez.Discover(adapterPath, InquiryLength, text).FirstOrDefault(found => string.Equals(found.Address, text, StringComparison.OrdinalIgnoreCase))
+        BluezDevice device = Bluez.FindOrDiscover(adapterPath, text, InquiryLength)
             ?? throw new SocketException((int)SocketError.TimedOut);
         if (pin.HasValue && (pin.Value.Device == null || pin.Value.Device.Equals(remoteEP.Address)) && !device.Paired)
         {
@@ -366,8 +355,7 @@ internal sealed class BluezClient : IBluetoothClient
 
     public string GetRemoteMachineName(BluetoothAddress a)
     {
-        string adapterPath = Bluez.FindAdapter()?.Path;
-        BluezDevice device = adapterPath == null ? null : Bluez.FindDevice(adapterPath, BluezFactory.Text(a));
+        BluezDevice device = Bluez.FindDevice(BluezFactory.Text(a));
         return device?.Name ?? BluezFactory.Text(a);
     }
 
@@ -471,8 +459,7 @@ internal sealed class BluezSecurity : IBluetoothSecurity
             return false;
         }
         string text = BluezFactory.Text(device);
-        BluezDevice found = Bluez.FindDevice(adapter.Path, text)
-            ?? Bluez.Discover(adapter.Path, TimeSpan.FromSeconds(10.24), text).FirstOrDefault(item => string.Equals(item.Address, text, StringComparison.OrdinalIgnoreCase));
+        BluezDevice found = Bluez.FindOrDiscover(adapter.Path, text, Bluez.DefaultInquiryLength);
         if (found == null)
         {
             return false;
@@ -487,8 +474,7 @@ internal sealed class BluezSecurity : IBluetoothSecurity
 
     public bool SetPin(BluetoothAddress device, string pin)
     {
-        BluezAdapter adapter = Bluez.FindAdapter();
-        BluezDevice found = adapter == null ? null : Bluez.FindDevice(adapter.Path, BluezFactory.Text(device));
+        BluezDevice found = Bluez.FindDevice(BluezFactory.Text(device));
         Bluez.SetPin(found?.Path, pin);
         return true;
     }
