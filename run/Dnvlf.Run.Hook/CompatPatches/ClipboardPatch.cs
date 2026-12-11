@@ -14,8 +14,9 @@ namespace Dnvlf.Compat;
 /// for the rest of the process: after that, text copied in another app never reaches Paste. On Windows the
 /// clipboard always holds the last copy, from any app. The patch detours
 /// <c>PortableClipboardService.TryGetDataObject</c>: when the system clipboard's text differs from the text
-/// LibreWPF holds, another app has copied since, and LibreWPF reads the clipboard again. The app's own copies
-/// (including non-text data) stay while the system clipboard still holds their text. The system clipboard is
+/// LibreWPF holds, another app has copied since, and LibreWPF reads the clipboard again. The app's own text
+/// copies stay while the system clipboard still holds their text, and its copies without text (an image, a
+/// custom format) while the system clipboard's text stays as it was. The system clipboard is
 /// read at most once per <see cref="RecheckInterval"/>, since reading it runs a clipboard program and Paste
 /// commands ask often.
 /// </summary>
@@ -32,6 +33,15 @@ internal static class ClipboardPatch
 
     /// <summary>When the system clipboard was last read.</summary>
     private static readonly Stopwatch SinceCheck = new Stopwatch();
+
+    /// <summary>
+    /// The system clipboard's text at the last read: a copy without text (an image, a custom format) stays
+    /// until this text changes, which means another app has copied.
+    /// </summary>
+    private static string lastSystemText;
+
+    /// <summary>Whether <see cref="lastSystemText"/> holds a read.</summary>
+    private static bool systemTextSeen;
 
     /// <summary>Signature of TryGetDataObject.</summary>
     private delegate bool OrigTryGetDataObject(out IDataObject dataObject);
@@ -69,11 +79,17 @@ internal static class ClipboardPatch
             lock (sync)
             {
                 IDataObject current = dataObjectField.GetValue(null) as IDataObject;
-                if (!string.Equals(systemText, TextOf(current), StringComparison.Ordinal))
+                string heldText = TextOf(current);
+                bool otherAppCopied = heldText != null
+                    ? !string.Equals(systemText, heldText, StringComparison.Ordinal)
+                    : systemTextSeen && !string.Equals(systemText, lastSystemText, StringComparison.Ordinal);
+                if (otherAppCopied)
                 {
                     dataObjectField.SetValue(null, null);
                     managedStateField.SetValue(null, false);
                 }
+                lastSystemText = systemText;
+                systemTextSeen = true;
             }
         }
         return orig(out dataObject);
