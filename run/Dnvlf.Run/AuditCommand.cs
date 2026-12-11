@@ -71,12 +71,22 @@ internal static class AuditCommand
     /// <returns>The process exit code.</returns>
     public static int Execute(string[] args)
     {
-        if (args.Length != 1 || !File.Exists(args[0]))
+        if (args.Length != 1)
         {
             Console.Error.WriteLine("usage: dnvlf audit <app.exe>");
             return ExitUsage;
         }
         string exe = Path.GetFullPath(args[0]);
+        if (!File.Exists(exe))
+        {
+            Console.Error.WriteLine("dnvlf audit: " + exe + " does not exist");
+            return ExitUsage;
+        }
+        if (!IsManagedAssembly(exe))
+        {
+            Console.Error.WriteLine("dnvlf audit: " + exe + " is not a .NET assembly");
+            return ExitUsage;
+        }
         string appFolder = Path.GetDirectoryName(exe);
         string prefix = Locations.GetPrefix();
         if (!Locations.TryFindFramework(prefix, out string frameworkFolder, out string _))
@@ -513,6 +523,21 @@ internal static class AuditCommand
         }
         library = IntPtr.Zero;
         return false;
+    }
+
+    /// <summary>Whether a file is a PE image with .NET metadata.</summary>
+    private static bool IsManagedAssembly(string path)
+    {
+        try
+        {
+            using FileStream stream = File.OpenRead(path);
+            using PEReader reader = new PEReader(stream);
+            return reader.HasMetadata;
+        }
+        catch (Exception e) when (e is BadImageFormatException || e is IOException || e is UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Whether attributes mark code as supported on Windows but not on Linux.</summary>
