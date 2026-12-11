@@ -88,7 +88,10 @@ internal static class ProcessStartPatch
             info.UseShellExecute = true;
             return;
         }
-        if (IsUrl(fileName) || Directory.Exists(fileName))
+        // A start that redirects a standard stream asked for UseShellExecute = false, which Process.Start
+        // requires for redirection; it keeps it.
+        bool redirected = info.RedirectStandardInput || info.RedirectStandardOutput || info.RedirectStandardError;
+        if (!redirected && (IsUrl(fileName) || Directory.Exists(fileName)))
         {
             info.UseShellExecute = true;
             return;
@@ -108,7 +111,7 @@ internal static class ProcessStartPatch
             info.Arguments = string.Join(" ", arguments.Select(Quote)) + (string.IsNullOrEmpty(text) ? "" : " " + text);
             return;
         }
-        if (!IsExecutable(fileName))
+        if (!redirected && !IsExecutable(fileName))
         {
             info.UseShellExecute = true;
         }
