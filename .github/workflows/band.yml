@@ -67,7 +67,7 @@ jobs:
       - name: Install the packages LibreWPF needs
         run: |
           ./install-deps.sh
-          sudo apt-get install -y xvfb x11-utils
+          sudo apt-get install -y xvfb x11-utils libxtst6
 
       - name: Install dnvlf
         run: |
@@ -76,6 +76,9 @@ jobs:
 
       - name: Run ClassicWpf with dnvlf run
         run: tests/run/run-classicwpf.sh "$RUNNER_TEMP/classicwpf"
+
+      - name: Click InputWpf with real X input
+        run: tests/run/run-inputwpf.sh "$RUNNER_TEMP/inputwpf"
 
       - name: Keep the screenshot
         if: always()
