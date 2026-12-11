@@ -89,6 +89,9 @@ jobs:
       - name: Windows paths and Process.Start
         run: tests/run/run-windowsshell.sh "$RUNNER_TEMP/windowsshell"
 
+      - name: File dialogs through a simulated desktop portal
+        run: tests/run/run-filedialogs.sh "$RUNNER_TEMP/filedialogs"
+
       - name: Keep the screenshot
         if: always()
         uses: actions/upload-artifact@v4
