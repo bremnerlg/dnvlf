@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace WindowsShell
 {
@@ -24,6 +26,9 @@ namespace WindowsShell
 
         /// <summary>How long the clipboard check waits for the patch's next read of the system clipboard.</summary>
         private const int ClipboardRecheckMilliseconds = 1200;
+
+        /// <summary>The first bytes of every PNG file.</summary>
+        private static readonly byte[] PngSignature = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
 
         [STAThread]
         private static int Main(string[] args)
@@ -81,6 +86,16 @@ namespace WindowsShell
             File.WriteAllText(clip, "third");
             Thread.Sleep(ClipboardRecheckMilliseconds);
             Check("another app's copy replaces the app's own copy", Clipboard.GetText() == "third", Clipboard.GetText());
+            Clipboard.SetImage(BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null, new byte[16], 8));
+            Thread.Sleep(ClipboardRecheckMilliseconds);
+            byte[] published = File.ReadAllBytes(clip);
+            Check("the app's image copy reaches the system clipboard as PNG",
+                published.Length > PngSignature.Length && published.Take(PngSignature.Length).SequenceEqual(PngSignature), published.Length + " bytes");
+            Thread.Sleep(ClipboardRecheckMilliseconds);
+            Check("the app's image copy stays while no other app copies", Clipboard.ContainsImage(), Clipboard.ContainsImage().ToString());
+            File.WriteAllText(clip, "fourth");
+            Thread.Sleep(ClipboardRecheckMilliseconds);
+            Check("another app's copy replaces the app's image copy", !Clipboard.ContainsImage() && Clipboard.GetText() == "fourth", Clipboard.GetText());
 
             Console.WriteLine("RESULT failures=" + failures);
             return failures;
