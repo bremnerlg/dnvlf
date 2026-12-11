@@ -343,6 +343,7 @@ git -C deviceconfiguration diff deb0220d deb0220d^ -- MyPod/App.xaml | (cd ../fi
   `ioctl` each.
 - Printing and calibration reports (XtraReports) are untested: LibreWPF's `PrintDialog` returns false.
 - The kiosk keyboard hook has no Wayland equivalent.
+- Images copied in other apps do not reach the app: LibreWPF's clipboard interface reads text only.
 
 ### F16. Interacting with MyPod: the crashes and the Windows device and shell calls
 
@@ -366,6 +367,11 @@ MyPod source gave the rest of the list. Each fix is its own commit with a test a
 | Paste never sees text copied in other apps | `bfdae4f` |
 | DevExpress licence keys unread (BinaryFormatter) | `28d8a67` |
 | A maximized window dragged to the screen's corner (`GetCursorPos` (0, 0), no monitor information) | `3f1ff3a` |
+| Dialogs throw under Xvfb and window managers without the EWMH modal state (Connect dialog) | `d51fa5a` |
+| Ribbon pushed beyond the window's right edge (`GetWindowRect` empty; a maximized DXWindow that the window manager did not maximize) | `722ea3a`, `6a76c2e` |
+| An image copy empties the system clipboard | `d91ea26`: PNG through `wl-copy` or `xclip` |
+| Two COM names for one device in `DNVLF_COM_PORTS` | `d5f0812` |
+| `dnvlf audit` on a missing or non-.NET file: usage line, or a clean report | `3c06b2b` |
 
 MyPod now starts with no unhandled exception and no `PlatformNotSupportedException` from WMI. The
 first-chance exceptions left in `exceptions.log` all happen, or are caught, the same way on Windows, or come
