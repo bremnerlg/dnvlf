@@ -33,7 +33,7 @@ internal static class HookAssemblies
             return;
         }
         installed = true;
-        string folder = Path.GetDirectoryName(typeof(HookAssemblies).Assembly.Location);
+        string folder = AppInfo.GetFrameworkFolder();
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
             if (name.Name == null

@@ -53,7 +53,7 @@ internal static class ProcessStartPatch
     /// <summary>Installs the detour.</summary>
     public static void Install()
     {
-        frameworkFolder = Path.GetDirectoryName(typeof(ProcessStartPatch).Assembly.Location);
+        frameworkFolder = AppInfo.GetFrameworkFolder();
         startHook = new Hook(typeof(Process).GetMethod(nameof(Process.Start), Type.EmptyTypes), new Func<Func<Process, bool>, Process, bool>(StartDetour));
         Diagnostics.Append(Diagnostics.CompatLogName,
             "# compat patch installed: Process.Start (shell semantics, explorer/notepad, .NET Framework exes through dnvlf run)");
@@ -137,7 +137,7 @@ internal static class ProcessStartPatch
     private static void CleanEnvironment(ProcessStartInfo info)
     {
         IDictionary<string, string> environment = info.Environment;
-        environment.Remove("DNVLF_APP_PATH");
+        environment.Remove(AppInfo.AppPathVariable);
         RemoveEntry(environment, "DOTNET_STARTUP_HOOKS", entry => entry == Path.Combine(frameworkFolder, HookFileName));
         RemoveEntry(environment, "LD_LIBRARY_PATH", entry => entry == Path.Combine(frameworkFolder, BareNameFolder));
         if (environment.TryGetValue("DOTNET_ROOT", out string root) && frameworkFolder.StartsWith(root.TrimEnd('/') + "/", StringComparison.Ordinal))

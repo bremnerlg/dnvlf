@@ -56,7 +56,7 @@ internal static class AppAssemblyResolver
         }
         installed = true;
         appFolder = Path.GetDirectoryName(Path.GetFullPath(appPath));
-        frameworkFolder = Path.GetDirectoryName(typeof(AppAssemblyResolver).Assembly.Location);
+        frameworkFolder = AppInfo.GetFrameworkFolder();
         bool identityShims = Environment.GetEnvironmentVariable(NoIdentityShimsVariable) != "1";
         if (identityShims)
         {
