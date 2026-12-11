@@ -204,6 +204,9 @@ cat > "$scratch/DnvlfWpfRuntime.csproj" <<EOF
 		     PlatformNotSupportedException, which apps catch as a WMI failure; without it they cannot load
 		     the types that use it at all. -->
 		<PackageReference Include="System.Management" Version="$COMPAT_VERSION" />
+		<!-- The System.dll of .NET forwards SerialPort to System.IO.Ports, which is not part of .NET's shared
+		     framework; the Linux build of the package talks to the serial driver through termios. -->
+		<PackageReference Include="System.IO.Ports" Version="$COMPAT_VERSION" />
 		<!-- WPF apps use Windows Forms too (message filters, Screen, the WinForms file dialogs). Restored with
 		     LibreWPF, NuGet picks one System.Private.Windows.Core for both. -->
 		<PackageReference Include="LibreWinForms.System.Windows.Forms" Version="$LIBREWINFORMS_VERSION" />
