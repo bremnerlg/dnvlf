@@ -7,6 +7,9 @@
     <PropertyGroup>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <TargetFramework>net10.0</TargetFramework>
+        <!-- CA1416: the hook runs on Linux only, and the WMI patch calls System.Management's Windows-only
+             members on purpose, to answer them. -->
+        <NoWarn>$(NoWarn);CA1416</NoWarn>
         <AssemblyName>Dnvlf.Run.Hook</AssemblyName>
         <RootNamespace>Dnvlf.Run.Hook</RootNamespace>
         <ImplicitUsings>disable</ImplicitUsings>
