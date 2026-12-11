@@ -43,6 +43,7 @@ expected = {
     "title": first["title"] == "Import profile",
     "filters": [f[0] for f in first["options"]["filters"]] == ["Profiles (*.ezi)", "CSV files (*.csv)", "All files (*.*)"],
     "all files glob": first["options"]["filters"][2][1] == [[0, "*"]],
+    "case-insensitive glob": first["options"]["filters"][0][1] == [[0, "*.[eE][zZ][iI]"]],
     "current_filter": first["options"]["current_filter"][0] == "CSV files (*.csv)",
     "current_folder": first["options"]["current_folder"] == sys.argv[2],
     "save current_name": requests[2]["method"] == "SaveFile" and requests[2]["options"]["current_name"] == "report",
