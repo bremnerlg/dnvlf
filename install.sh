@@ -237,7 +237,7 @@ if [ -z "$shim_option" ]; then
 	# functions LibreWPF does not implement. LibreWPF.Sdk installs one library under every name.
 	cc -shared -fPIC -O2 -fvisibility=hidden -o "$scratch/win32compat.so" \
 		"$NUGET/librewpf.sdk/$LIBREWPF_VERSION/targets/ProGPU.Wpf.Sdk.Win32Compat.c" "$ROOT/run/shims/win32extra.c"
-	for module in kernel32 user32 gdi32 dwmapi uxtheme shell32 gdiplus comdlg32; do
+	for module in kernel32 user32 gdi32 dwmapi uxtheme shell32 gdiplus comdlg32 bluetoothapis; do
 		cp -f "$scratch/win32compat.so" "$FRAMEWORK/$module.dll.so"
 		cp -f "$scratch/win32compat.so" "$FRAMEWORK/lib$module.dll.so"
 	done

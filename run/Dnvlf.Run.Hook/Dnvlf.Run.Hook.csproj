@@ -5,6 +5,7 @@
         and is loaded by DOTNET_STARTUP_HOOKS into the process of the app.
     -->
     <PropertyGroup>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <TargetFramework>net10.0</TargetFramework>
         <AssemblyName>Dnvlf.Run.Hook</AssemblyName>
         <RootNamespace>Dnvlf.Run.Hook</RootNamespace>
@@ -17,6 +18,8 @@
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="MonoMod.RuntimeDetour" Version="25.3.6" />
+        <!-- Compile-time only: the app brings its own InTheHand.Net.Personal, the framework Tmds.DBus.Protocol. -->
+        <PackageReference Include="32feet.NET" Version="3.5.0" ExcludeAssets="runtime" PrivateAssets="all" NoWarn="NU1701" />
         <Reference Include="PresentationFramework"><HintPath>$(LibreWpfDir)/PresentationFramework.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="PresentationCore"><HintPath>$(LibreWpfDir)/PresentationCore.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="WindowsBase"><HintPath>$(LibreWpfDir)/WindowsBase.dll</HintPath><Private>false</Private></Reference>
@@ -27,6 +30,7 @@
         <Reference Include="LibreWinForms.ProGPU"><HintPath>$(LibreWpfDir)/LibreWinForms.ProGPU.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="LibreWinForms.Platform"><HintPath>$(LibreWpfDir)/LibreWinForms.Platform.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="System.Windows.Forms"><HintPath>$(LibreWpfDir)/System.Windows.Forms.dll</HintPath><Private>false</Private></Reference>
+        <Reference Include="Tmds.DBus.Protocol"><HintPath>$(LibreWpfDir)/Tmds.DBus.Protocol.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="System.Management"><HintPath>$(LibreWpfDir)/System.Management.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="System.IO.Ports"><HintPath>$(LibreWpfDir)/System.IO.Ports.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="WindowsFormsIntegration"><HintPath>$(LibreWpfDir)/WindowsFormsIntegration.dll</HintPath><Private>false</Private></Reference>

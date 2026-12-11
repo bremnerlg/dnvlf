@@ -198,6 +198,27 @@ FAILS(uint32_t, GetModuleFileName, 0, "0")
 FAILS(uint32_t, GetModuleFileNameA, 0, "0")
 FAILS(uint32_t, GetModuleFileNameW, 0, "0")
 
+/* bluetoothapis: answered by managed code (BlueZ) through a function the startup hook sets. */
+#define ERROR_NOT_FOUND 1168
+typedef uint32_t (*remove_device_t)(uint64_t address);
+static remove_device_t remove_device;
+
+/* Called by the startup hook with the managed BluetoothRemoveDevice. */
+EXPORT void dnvlf_set_bluetooth_remove_device(remove_device_t function)
+{
+	remove_device = function;
+}
+
+/* BluetoothRemoveDevice: forgets a paired device. ERROR_NOT_FOUND when it is unknown or nothing answers. */
+EXPORT uint32_t BluetoothRemoveDevice(const uint64_t *address)
+{
+	if (!remove_device || !address) {
+		REPORT_ONCE("BluetoothRemoveDevice", "ERROR_NOT_FOUND (no Bluetooth bridge)");
+		return ERROR_NOT_FOUND;
+	}
+	return remove_device(*address & 0xFFFFFFFFFFFFull);
+}
+
 /* dwmapi */
 FAILS(int32_t, DwmGetWindowAttribute, E_FAIL, "E_FAIL")
 

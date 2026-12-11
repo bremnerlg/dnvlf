@@ -23,6 +23,7 @@ internal static class CompatPatches
         DevExpressPatches.InstallOnLoad();
         InstallOnLoad("System.Management", "Management", ManagementPatch.Install);
         InstallOnLoad("System.IO.Ports", "SerialPort", SerialPortPatch.Install);
+        InstallOnLoad("InTheHand.Net.Personal", "Bluetooth", BluetoothPatch.Install);
     }
 
     /// <summary>Patches waiting for their assembly, by assembly name.</summary>

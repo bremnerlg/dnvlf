@@ -3,6 +3,7 @@
 # manager. Supported: Arch Linux and its derivatives (pacman), Debian and its derivatives (apt).
 #   - install.sh needs git, curl, python3, a C compiler, ICU and the libraries of the .NET runtime,
 #   - "dnvlf run" needs GLFW, the Vulkan loader, a Vulkan driver, fontconfig and a fallback font.
+#   - Bluetooth in "dnvlf run" talks to BlueZ (bluetoothd), whose service is enabled where systemd runs.
 # The user who ran the script joins the group that owns serial ports (uucp on Arch, dialout on Debian):
 # Windows lets every user open COM ports, Linux only members of that group.
 # A Vulkan driver is installed only when none is present; it is chosen by the vendor of the GPU. Without a
@@ -10,8 +11,8 @@
 # The script runs itself again with sudo when it is not run as root.
 set -euo pipefail
 
-ARCH_PACKAGES="git curl python gcc icu openssl zlib fontconfig ttf-dejavu glfw vulkan-icd-loader"
-DEBIAN_PACKAGES="git curl ca-certificates python3 build-essential libicu-dev libssl3 zlib1g fontconfig fonts-dejavu libglfw3 libvulkan1"
+ARCH_PACKAGES="git curl python gcc icu openssl zlib fontconfig ttf-dejavu glfw vulkan-icd-loader bluez"
+DEBIAN_PACKAGES="git curl ca-certificates python3 build-essential libicu-dev libssl3 zlib1g fontconfig fonts-dejavu libglfw3 libvulkan1 bluez"
 
 step() { printf '\n==> %s\n' "$*"; }
 
@@ -100,6 +101,11 @@ case "$family" in
 		DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $DEBIAN_PACKAGES $driver_packages
 		;;
 esac
+
+if command -v systemctl >/dev/null && [ -d /run/systemd/system ]; then
+	step "Enabling the Bluetooth service"
+	systemctl enable --now bluetooth.service || echo "bluetooth.service did not start; Bluetooth apps will report no adapter."
+fi
 
 case "$family" in
 	arch) serial_group=uucp ;;
