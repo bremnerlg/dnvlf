@@ -11,10 +11,11 @@ internal static class Program
     /// <summary>Text printed for a wrong command line.</summary>
     private const string Usage =
         "usage: dnvlf run <app.exe> [args...]\n" +
-        "       dnvlf desktop-entry <app.exe>";
+        "       dnvlf desktop-entry <app.exe>\n" +
+        "       dnvlf audit <app.exe>";
 
     /// <summary>
-    /// Runs "run" or "desktop-entry". "run" replaces this process with the app and does not return
+    /// Runs "run", "desktop-entry" or "audit". "run" replaces this process with the app and does not return
     /// unless starting the app failed.
     /// </summary>
     /// <param name="args">The command line after "dnvlf": the command, then its arguments.</param>
@@ -33,6 +34,8 @@ internal static class Program
                 return RunCommand.Execute(rest);
             case "desktop-entry":
                 return DesktopEntryCommand.Execute(rest);
+            case "audit":
+                return AuditCommand.Execute(rest);
             default:
                 Console.Error.WriteLine(Usage);
                 return UsageExitCode;
