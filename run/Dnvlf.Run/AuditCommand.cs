@@ -330,10 +330,7 @@ internal static class AuditCommand
         {
             parent = (TypeReferenceHandle)member.Parent;
         }
-        else if (member.Parent.Kind == HandleKind.TypeSpecification && TryGetGenericTypeReference(reader, (TypeSpecificationHandle)member.Parent, out parent))
-        {
-        }
-        else
+        else if (member.Parent.Kind != HandleKind.TypeSpecification || !TryGetGenericTypeReference(reader, (TypeSpecificationHandle)member.Parent, out parent))
         {
             return;
         }

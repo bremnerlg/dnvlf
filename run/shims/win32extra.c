@@ -234,9 +234,8 @@ typedef struct { uint32_t size; rect_t monitor; rect_t work; uint32_t flags; } m
 #define MONITOR_DEVICE_NAME_LENGTH 32
 #define MONITOR_INFO_EX_A_SIZE (sizeof(monitor_info_t) + MONITOR_DEVICE_NAME_LENGTH)
 #define MONITOR_INFO_EX_W_SIZE (sizeof(monitor_info_t) + 2 * MONITOR_DEVICE_NAME_LENGTH)
-/* MonitorFromPoint flags MONITOR_DEFAULTTONULL and MONITOR_DEFAULTTOPRIMARY. */
+/* MonitorFromPoint flag MONITOR_DEFAULTTONULL. */
 #define MONITOR_DEFAULT_TO_NULL 0
-#define MONITOR_DEFAULT_TO_PRIMARY 1
 
 /* Each returns 0 when it has no answer. */
 typedef int32_t (*cursor_position_t)(point_t *point);

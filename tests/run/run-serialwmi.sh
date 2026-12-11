@@ -15,7 +15,7 @@ WORK=${1:-$(mktemp -d)}
 mkdir -p "$WORK"
 echo "Working in $WORK"
 rm -rf "$WORK/SerialWmi" "$WORK/cache" "$WORK/tty"
-mkdir -p "$WORK/tty" "$WORK/home"
+mkdir -p "$WORK/tty"
 cp -r "$HERE/../SerialWmi" "$WORK/SerialWmi"
 rm -rf "$WORK/SerialWmi/bin" "$WORK/SerialWmi/obj"
 (cd "$WORK/SerialWmi" && msbvlf SerialWmi.sln -restore -p:Configuration=Debug -v:m)

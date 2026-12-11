@@ -12,9 +12,6 @@ internal sealed class WqlQuery
     /// <summary>Class the query reads, such as Win32_PnPEntity.</summary>
     public string ClassName;
 
-    /// <summary>Selected properties; empty for "*".</summary>
-    public List<string> Properties = new List<string>();
-
     /// <summary>The WHERE condition; null when there is none.</summary>
     public WqlNode Condition;
 }
@@ -55,18 +52,11 @@ internal static class Wql
         int position = 0;
         WqlQuery query = new WqlQuery();
         Expect(tokens, ref position, "SELECT");
-        if (Peek(tokens, position) == "*")
+        // The selected properties: every object carries all of its properties, as the patch creates them.
+        position++;
+        while (Peek(tokens, position) == ",")
         {
-            position++;
-        }
-        else
-        {
-            query.Properties.Add(tokens[position++]);
-            while (Peek(tokens, position) == ",")
-            {
-                position++;
-                query.Properties.Add(tokens[position++]);
-            }
+            position += 2;
         }
         Expect(tokens, ref position, "FROM");
         query.ClassName = tokens[position++];
