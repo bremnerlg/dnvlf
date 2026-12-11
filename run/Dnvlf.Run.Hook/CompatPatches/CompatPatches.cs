@@ -13,7 +13,6 @@ internal static class CompatPatches
     public static void InstallAll()
     {
         Install("FrameworkDefaults", FrameworkDefaultsPatch.Install);
-        Install("FrameworkDefaults", FrameworkDefaultsPatch.Install);
         Install("GetFolderPath", FolderPathPatch.Install);
         Install("ThreadApartment", ThreadApartmentPatch.Install);
         Install("StrongNameKeyPair", StrongNamePatch.Install);

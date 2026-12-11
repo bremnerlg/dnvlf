@@ -24,6 +24,7 @@
         <Reference Include="ProGPU.Wpf"><HintPath>$(LibreWpfDir)/ProGPU.Wpf.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="ProGPU.Wpf.Interop"><HintPath>$(LibreWpfDir)/ProGPU.Wpf.Interop.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="Silk.NET.Maths"><HintPath>$(LibreWpfDir)/Silk.NET.Maths.dll</HintPath><Private>false</Private></Reference>
+        <Reference Include="Silk.NET.Maths"><HintPath>$(LibreWpfDir)/Silk.NET.Maths.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="LibreWinForms.ProGPU"><HintPath>$(LibreWpfDir)/LibreWinForms.ProGPU.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="LibreWinForms.Platform"><HintPath>$(LibreWpfDir)/LibreWinForms.Platform.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="System.Windows.Forms"><HintPath>$(LibreWpfDir)/System.Windows.Forms.dll</HintPath><Private>false</Private></Reference>
