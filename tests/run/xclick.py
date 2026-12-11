@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Clicks the centre of an X11 window with real input events (XTest), the way a user's mouse does.
 
-usage: xclick.py <display> <window-title> <clicks>
+usage: xclick.py <display> <window-title> <clicks> [pointer-file]
+
+pointer-file, when given, receives "x y": where the pointer was put, in root window coordinates, before the
+first click.
 
 The events go through the X server to the app's GLFW window, so they reach WPF through GLFW's input
 callbacks, the path that synthetic WPF events (RaiseEvent) skip. Waits for the window to appear.
@@ -69,9 +72,10 @@ def find_window(x11, display, root, title):
 
 
 def main():
-	if len(sys.argv) != 4:
+	if len(sys.argv) not in (4, 5):
 		sys.exit(__doc__)
 	display_name, title, clicks = sys.argv[1], sys.argv[2], int(sys.argv[3])
+	pointer_file = sys.argv[4] if len(sys.argv) == 5 else None
 	x11, xtst = load()
 	display = x11.XOpenDisplay(display_name.encode())
 	if not display:
@@ -92,6 +96,9 @@ def main():
 		ctypes.byref(x), ctypes.byref(y), ctypes.byref(child))
 	xtst.XTestFakeMotionEvent(display, -1, x.value, y.value, CURRENT_TIME)
 	x11.XFlush(display)
+	if pointer_file:
+		with open(pointer_file, "w") as stream:
+			stream.write("%d %d\n" % (x.value, y.value))
 	for _ in range(clicks):
 		time.sleep(CLICK_GAP)
 		xtst.XTestFakeButtonEvent(display, LEFT_BUTTON, True, CURRENT_TIME)

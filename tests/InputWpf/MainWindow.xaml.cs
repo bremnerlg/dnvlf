@@ -36,8 +36,9 @@ namespace InputWpf
         {
             SynchronizationContext context = SynchronizationContext.Current;
             string contextName = context == null ? "null" : context.GetType().Name;
+            ScreenProbe.Result screen = ScreenProbe.Check();
             await Task.Delay(AwaitDelayMs);
-            App.Report(contextName, Dispatcher.CheckAccess());
+            App.Report(contextName, Dispatcher.CheckAccess(), screen);
         }
     }
 }

@@ -10,8 +10,9 @@ namespace InputWpf
     /// Test app for the input path of "dnvlf run": checks that a click handler runs with the dispatcher's
     /// synchronization context and that an exception thrown while input is handled reaches
     /// DispatcherUnhandledException, as on Windows. Also checks two .NET Framework behaviours at startup:
-    /// legacy code page 1258 and Thread.Abort ending a waiting thread. Prints one RESULT line and exits with 0
-    /// when every check holds.
+    /// legacy code page 1258 and Thread.Abort ending a waiting thread; and, in the click handler, user32's
+    /// cursor position and monitor (<see cref="ScreenProbe"/>). Prints one RESULT line and exits with 0 when
+    /// every check holds.
     /// </summary>
     public partial class App : Application
     {
@@ -89,13 +90,15 @@ namespace InputWpf
         /// <summary>Prints the result and ends the app.</summary>
         /// <param name="clickContext">Type name of SynchronizationContext.Current in the click handler.</param>
         /// <param name="accessAfterAwait">Whether the code after the await ran on the UI thread.</param>
-        public static void Report(string clickContext, bool accessAfterAwait)
+        /// <param name="screen">Result of <see cref="ScreenProbe.Check"/>.</param>
+        public static void Report(string clickContext, bool accessAfterAwait, ScreenProbe.Result screen)
         {
             bool pass = clickContext == "DispatcherSynchronizationContext" && accessAfterAwait && syncExceptionHandled
-                && legacyCodePage && abortEndsThread;
+                && legacyCodePage && abortEndsThread && screen.CursorMatches && screen.MonitorMatches;
             Console.WriteLine("RESULT click-context=" + clickContext + " access-after-await=" + accessAfterAwait
                 + " sync-exception-handled=" + syncExceptionHandled + " code-page-1258=" + legacyCodePage
-                + " abort-ends-thread=" + abortEndsThread);
+                + " abort-ends-thread=" + abortEndsThread + " cursor=" + screen.CursorMatches + " (" + screen.Cursor + ")"
+                + " monitor=" + screen.MonitorMatches + " (" + screen.Monitor + ")");
             if (accessAfterAwait)
             {
                 Current.Shutdown(pass ? ExitPass : ExitFail);
