@@ -149,17 +149,21 @@ internal static class PortalFileDialogPatch
         TaskCompletionSource<(uint Code, string[] Uris)> response = new TaskCompletionSource<(uint, string[])>(TaskCreationOptions.RunContinuationsAsynchronously);
         MatchRule rule = new MatchRule { Type = MessageType.Signal, Interface = RequestInterface, Member = "Response", Path = requestPath };
         using IDisposable subscription = await bus.AddMatchAsync(rule, (Message message, object state) => ReadResponse(message),
-            (Exception error, (uint, string[]) value, object readerState, object handlerState) =>
+            (Notification<(uint, string[])> notification) =>
             {
-                if (error != null)
+                if (notification.HasValue)
                 {
-                    response.TrySetException(error);
+                    response.TrySetResult(notification.Value);
+                }
+                else if (notification.Exception != null)
+                {
+                    response.TrySetException(notification.Exception);
                 }
                 else
                 {
-                    response.TrySetResult(value);
+                    response.TrySetCanceled();
                 }
-            }, null, null, false, ObserverFlags.None).ConfigureAwait(false);
+            }, emitOnCapturedContext: false).ConfigureAwait(false);
         await bus.CallMethodAsync(CreateRequest(bus, request, token)).ConfigureAwait(false);
         (uint code, string[] uris) = await response.Task.ConfigureAwait(false);
         if (code != ResponseSuccess)
