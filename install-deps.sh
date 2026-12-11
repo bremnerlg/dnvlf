@@ -3,6 +3,8 @@
 # manager. Supported: Arch Linux and its derivatives (pacman), Debian and its derivatives (apt).
 #   - install.sh needs git, curl, python3, a C compiler, ICU and the libraries of the .NET runtime,
 #   - "dnvlf run" needs GLFW, the Vulkan loader, a Vulkan driver, fontconfig and a fallback font.
+# The user who ran the script joins the group that owns serial ports (uucp on Arch, dialout on Debian):
+# Windows lets every user open COM ports, Linux only members of that group.
 # A Vulkan driver is installed only when none is present; it is chosen by the vendor of the GPU. Without a
 # GPU on the PCI bus (containers, virtual machines) it is the software renderer, lavapipe.
 # The script runs itself again with sudo when it is not run as root.
@@ -98,6 +100,17 @@ case "$family" in
 		DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $DEBIAN_PACKAGES $driver_packages
 		;;
 esac
+
+case "$family" in
+	arch) serial_group=uucp ;;
+	debian) serial_group=dialout ;;
+esac
+user=${SUDO_USER:-}
+if [ -n "$user" ] && [ "$user" != root ] && ! id -nG "$user" | tr ' ' '\n' | grep -qx "$serial_group"; then
+	step "Adding $user to the $serial_group group, which may open serial ports"
+	usermod -aG "$serial_group" "$user"
+	echo "Log out and in again for the group to apply."
+fi
 
 step "Done"
 echo "Run ./install.sh as your own user, without sudo."

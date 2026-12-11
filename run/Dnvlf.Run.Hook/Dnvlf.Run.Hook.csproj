@@ -28,6 +28,7 @@
         <Reference Include="LibreWinForms.Platform"><HintPath>$(LibreWpfDir)/LibreWinForms.Platform.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="System.Windows.Forms"><HintPath>$(LibreWpfDir)/System.Windows.Forms.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="System.Management"><HintPath>$(LibreWpfDir)/System.Management.dll</HintPath><Private>false</Private></Reference>
+        <Reference Include="System.IO.Ports"><HintPath>$(LibreWpfDir)/System.IO.Ports.dll</HintPath><Private>false</Private></Reference>
         <Reference Include="WindowsFormsIntegration"><HintPath>$(LibreWpfDir)/WindowsFormsIntegration.dll</HintPath><Private>false</Private></Reference>
     </ItemGroup>
 </Project>

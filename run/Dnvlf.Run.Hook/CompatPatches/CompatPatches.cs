@@ -22,6 +22,7 @@ internal static class CompatPatches
         Install("DevExpress", DevExpressPatches.Install);
         DevExpressPatches.InstallOnLoad();
         InstallOnLoad("System.Management", "Management", ManagementPatch.Install);
+        InstallOnLoad("System.IO.Ports", "SerialPort", SerialPortPatch.Install);
     }
 
     /// <summary>Patches waiting for their assembly, by assembly name.</summary>
