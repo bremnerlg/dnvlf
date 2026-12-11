@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace InputWpf
 {
@@ -37,8 +38,27 @@ namespace InputWpf
             SynchronizationContext context = SynchronizationContext.Current;
             string contextName = context == null ? "null" : context.GetType().Name;
             ScreenProbe.Result screen = ScreenProbe.Check();
+            bool dialogOpened = ShowSelfClosingDialog();
             await Task.Delay(AwaitDelayMs);
-            App.Report(contextName, Dispatcher.CheckAccess(), screen);
+            App.Report(contextName, Dispatcher.CheckAccess(), screen, dialogOpened);
+        }
+
+        /// <summary>
+        /// Shows a modal dialog that closes itself once it has loaded, as apps show their dialogs; true when
+        /// ShowDialog returned the result the dialog set. Under an X server without a window manager.
+        /// </summary>
+        private bool ShowSelfClosingDialog()
+        {
+            Window dialog = new Window { Title = "InputWpf dialog", Width = 200, Height = 100, Owner = this };
+            dialog.Loaded += (sender, e) => dialog.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => dialog.DialogResult = true));
+            try
+            {
+                return dialog.ShowDialog() == true;
+            }
+            catch (PlatformNotSupportedException)
+            {
+                return false;
+            }
         }
     }
 }

@@ -4,7 +4,8 @@
 # prints a RESULT line and exits with 0: the first press threw inside the input callback and reached
 # DispatcherUnhandledException, and the click handler ran with the dispatcher's synchronization context and
 # resumed on the UI thread after an await, and user32's GetCursorPos, MonitorFromPoint and GetMonitorInfo
-# answered with the pointer xclick.py placed and the Xvfb screen. dnvlf and msbvlf must be on PATH.
+# answered with the pointer xclick.py placed and the Xvfb screen, and a modal dialog opened without a
+# window manager. dnvlf and msbvlf must be on PATH.
 #
 # usage: run-inputwpf.sh [output-folder]
 #   output-folder  where the build and the logs go (default: a new temporary folder)

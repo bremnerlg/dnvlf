@@ -11,8 +11,8 @@ namespace InputWpf
     /// synchronization context and that an exception thrown while input is handled reaches
     /// DispatcherUnhandledException, as on Windows. Also checks two .NET Framework behaviours at startup:
     /// legacy code page 1258 and Thread.Abort ending a waiting thread; and, in the click handler, user32's
-    /// cursor position and monitor (<see cref="ScreenProbe"/>). Prints one RESULT line and exits with 0 when
-    /// every check holds.
+    /// cursor position and monitor (<see cref="ScreenProbe"/>) and a modal dialog, under an X server without a
+    /// window manager. Prints one RESULT line and exits with 0 when every check holds.
     /// </summary>
     public partial class App : Application
     {
@@ -91,14 +91,15 @@ namespace InputWpf
         /// <param name="clickContext">Type name of SynchronizationContext.Current in the click handler.</param>
         /// <param name="accessAfterAwait">Whether the code after the await ran on the UI thread.</param>
         /// <param name="screen">Result of <see cref="ScreenProbe.Check"/>.</param>
-        public static void Report(string clickContext, bool accessAfterAwait, ScreenProbe.Result screen)
+        /// <param name="dialogOpened">Whether a modal dialog opened and returned its result.</param>
+        public static void Report(string clickContext, bool accessAfterAwait, ScreenProbe.Result screen, bool dialogOpened)
         {
             bool pass = clickContext == "DispatcherSynchronizationContext" && accessAfterAwait && syncExceptionHandled
-                && legacyCodePage && abortEndsThread && screen.CursorMatches && screen.MonitorMatches;
+                && legacyCodePage && abortEndsThread && screen.CursorMatches && screen.MonitorMatches && dialogOpened;
             Console.WriteLine("RESULT click-context=" + clickContext + " access-after-await=" + accessAfterAwait
                 + " sync-exception-handled=" + syncExceptionHandled + " code-page-1258=" + legacyCodePage
                 + " abort-ends-thread=" + abortEndsThread + " cursor=" + screen.CursorMatches + " (" + screen.Cursor + ")"
-                + " monitor=" + screen.MonitorMatches + " (" + screen.Monitor + ")");
+                + " monitor=" + screen.MonitorMatches + " (" + screen.Monitor + ")" + " modal-dialog=" + dialogOpened);
             if (accessAfterAwait)
             {
                 Current.Shutdown(pass ? ExitPass : ExitFail);
