@@ -66,13 +66,17 @@ internal static class ClipboardPatch
     /// <summary>Forgets what LibreWPF holds when another app has copied since, then runs the original.</summary>
     private static bool TryGetDataObjectDetour(OrigTryGetDataObject orig, out IDataObject dataObject)
     {
+        if (SinceCheck.IsRunning && SinceCheck.Elapsed < RecheckInterval)
+        {
+            return orig(out dataObject);
+        }
         object sync = syncField.GetValue(null);
         bool held;
         lock (sync)
         {
             held = dataObjectField.GetValue(null) != null || (bool)managedStateField.GetValue(null);
         }
-        if (held && (!SinceCheck.IsRunning || SinceCheck.Elapsed >= RecheckInterval) && getTextField.GetValue(null) is Func<string> getText)
+        if (held && getTextField.GetValue(null) is Func<string> getText)
         {
             SinceCheck.Restart();
             string systemText = getText();
