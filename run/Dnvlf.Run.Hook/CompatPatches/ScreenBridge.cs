@@ -6,23 +6,31 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.ProGPU.Platform;
 using Dnvlf.Run.Hook;
 
 namespace Dnvlf.Compat;
 
 /// <summary>
-/// Compat patch: user32 cursor position and monitors.
+/// Compat patch: user32 cursor position, monitors and window rectangles.
 ///
-/// LibreWPF's stand-ins answer GetCursorPos with (0, 0) and GetMonitorInfo with failure, so code that puts a
-/// window at the cursor or inside a monitor's work area (WPF's own Window, and apps through user32) puts it at
-/// the screen's corner or not at all. The stand-ins' GetCursorPos, MonitorFromPoint and GetMonitorInfo call
-/// the functions here once <see cref="NativeBridges"/> has passed them:
+/// LibreWPF's stand-ins answer GetCursorPos with (0, 0), GetMonitorInfo with failure and GetWindowRect and
+/// GetClientRect of the app's own windows with an empty rectangle, so code that puts a window at the cursor or
+/// inside a monitor's work area (WPF's own Window, and apps through user32) puts it at the screen's corner or
+/// not at all, and code that compares a window with its monitor (DevExpress's DXWindow, which sizes its
+/// content from the difference) gets the monitor's whole size as the difference. The stand-ins'
+/// GetCursorPos, MonitorFromPoint, GetMonitorInfo, GetWindowRect and GetClientRect call the functions here
+/// once <see cref="NativeBridges"/> has passed them:
 /// <list type="bullet">
 /// <item>the cursor from LibreWPF's monitor service, which asks the X server; on Wayland, which has no global
 /// pointer position, the last position WPF's mouse saw in one of the app's windows;</item>
 /// <item>the monitors and their work areas from the same service, in device pixels, the primary monitor first
-/// with handle 1, as LibreWPF's MonitorFromWindow answers.</item>
+/// with handle 1, as LibreWPF's MonitorFromWindow answers;</item>
+/// <item>the rectangles of a WPF window of the app from the window's position and size, in device pixels; a
+/// LibreWPF window has no frame, so its window and client rectangles have the same size. Other handles get
+/// LibreWPF's answer.</item>
 /// </list>
 /// GLFW answers on the main thread only: calls from other threads get the last answer, and the monitors are
 /// read again at most once per <see cref="MonitorRefreshInterval"/>.
@@ -31,6 +39,9 @@ internal static class ScreenBridge
 {
     /// <summary>Export of the stand-ins that takes the managed functions.</summary>
     private const string Setter = "dnvlf_set_screen_functions";
+
+    /// <summary>Export of the stand-ins that takes the window-rectangle function.</summary>
+    private const string WindowRectSetter = "dnvlf_set_window_rect_function";
 
     /// <summary>MonitorFromPoint flags.</summary>
     private const uint MonitorDefaultToNull = 0, MonitorDefaultToPrimary = 1;
@@ -110,6 +121,45 @@ internal static class ScreenBridge
         {
             ((delegate* unmanaged<delegate* unmanaged<NativePoint*, int>, delegate* unmanaged<int, int, uint, IntPtr>,
                 delegate* unmanaged<IntPtr, NativeRect*, NativeRect*, uint*, uint*, int>, void>)setter)(&CursorPosition, &MonitorFromPoint, &MonitorRects);
+        }
+        if (mainThread != null && NativeLibrary.TryGetExport(library, WindowRectSetter, out IntPtr windowRectSetter))
+        {
+            ((delegate* unmanaged<delegate* unmanaged<IntPtr, NativeRect*, int, int>, void>)windowRectSetter)(&WindowRect);
+        }
+    }
+
+    /// <summary>GetWindowRect (client 0) and GetClientRect (client 1) of a WPF window; 0 for any other handle.</summary>
+    [UnmanagedCallersOnly]
+    private static unsafe int WindowRect(IntPtr window, NativeRect* rect, int client)
+    {
+        if (Thread.CurrentThread != mainThread || busy)
+        {
+            return 0;
+        }
+        busy = true;
+        try
+        {
+            HwndSource source = HwndSource.FromHwnd(window);
+            if (source?.RootVisual is not Window wpf || source.CompositionTarget == null)
+            {
+                return 0;
+            }
+            Matrix toDevice = source.CompositionTarget.TransformToDevice;
+            int width = (int)Math.Round(wpf.ActualWidth * toDevice.M11);
+            int height = (int)Math.Round(wpf.ActualHeight * toDevice.M22);
+            int left = client != 0 || double.IsNaN(wpf.Left) ? 0 : (int)Math.Round(wpf.Left * toDevice.M11);
+            int top = client != 0 || double.IsNaN(wpf.Top) ? 0 : (int)Math.Round(wpf.Top * toDevice.M22);
+            *rect = new NativeRect { Left = left, Top = top, Right = left + width, Bottom = top + height };
+            return 1;
+        }
+        catch (Exception e)
+        {
+            LogFailure("GetWindowRect", e);
+            return 0;
+        }
+        finally
+        {
+            busy = false;
         }
     }
 

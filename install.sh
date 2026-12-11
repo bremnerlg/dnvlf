@@ -237,6 +237,7 @@ if [ -z "$shim_option" ]; then
 	# functions LibreWPF does not implement and replaces a few (renamed in LibreWPF's source here, as the
 	# replacements fall back to them). LibreWPF.Sdk installs one library under every name.
 	cc -c -fPIC -O2 -fvisibility=hidden -DGetCursorPos=librewpf_GetCursorPos -DGetMonitorInfo=librewpf_GetMonitorInfo \
+		-DGetWindowRect=librewpf_GetWindowRect -DGetClientRect=librewpf_GetClientRect \
 		-o "$scratch/librewpf-win32compat.o" "$NUGET/librewpf.sdk/$LIBREWPF_VERSION/targets/ProGPU.Wpf.Sdk.Win32Compat.c"
 	cc -shared -fPIC -O2 -fvisibility=hidden -o "$scratch/win32compat.so" \
 		"$scratch/librewpf-win32compat.o" "$ROOT/run/shims/win32extra.c"

@@ -6,8 +6,8 @@ using Dnvlf.Run.Hook;
 namespace Dnvlf.Compat;
 
 /// <summary>
-/// Passes the managed answers of Win32 functions (BluetoothRemoveDevice, GetCursorPos and the monitor
-/// functions) to the Win32 stand-in library.
+/// Passes the managed answers of Win32 functions (BluetoothRemoveDevice, GetCursorPos, the monitor
+/// functions, GetWindowRect and GetClientRect) to the Win32 stand-in library.
 ///
 /// install.sh installs one stand-in library and links every stand-in name (user32.dll.so, libuser32.dll.so,
 /// bluetoothapis.dll.so and the others) to it, so the dynamic loader maps it once, whichever name the
@@ -28,6 +28,6 @@ internal static class NativeBridges
         }
         BluetoothPatch.AttachNativeBridge(library);
         ScreenBridge.AttachNativeBridge(library);
-        Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: managed answers for the Win32 stand-ins (Bluetooth removal, cursor, monitors)");
+        Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: managed answers for the Win32 stand-ins (Bluetooth removal, cursor, monitors, window rectangles)");
     }
 }

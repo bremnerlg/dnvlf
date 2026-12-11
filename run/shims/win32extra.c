@@ -5,8 +5,8 @@
  * install.sh links this file and LibreWPF's source into one library, win32compat.so, and links every
  * stand-in name (user32.dll.so, kernel32.dll.so and the others) to it, so it is mapped once. A
  * function that LibreWPF also defines fails the link as a duplicate symbol, which is the signal to remove it
- * here. The few that this file replaces (GetCursorPos, GetMonitorInfo) install.sh compiles from LibreWPF's
- * source under a "librewpf_" name, and the replacements fall back to them.
+ * here. The few that this file replaces (GetCursorPos, GetMonitorInfo, GetWindowRect, GetClientRect)
+ * install.sh compiles from LibreWPF's source under a "librewpf_" name, and the replacements fall back to them.
  *
  * Each function returns what Windows returns on a desktop with one monitor, the default settings and no
  * window of another process: a documented default where Windows has one, otherwise the documented failure
@@ -15,7 +15,8 @@
  *
  * Build:
  *   cc -c -fPIC -O2 -fvisibility=hidden -DGetCursorPos=librewpf_GetCursorPos \
- *     -DGetMonitorInfo=librewpf_GetMonitorInfo -o librewpf.o ProGPU.Wpf.Sdk.Win32Compat.c
+ *     -DGetMonitorInfo=librewpf_GetMonitorInfo -DGetWindowRect=librewpf_GetWindowRect \
+ *     -DGetClientRect=librewpf_GetClientRect -o librewpf.o ProGPU.Wpf.Sdk.Win32Compat.c
  *   cc -shared -fPIC -O2 -fvisibility=hidden -o user32.dll.so librewpf.o win32extra.c
  */
 #include <stdint.h>
@@ -293,6 +294,39 @@ EXPORT int32_t GetMonitorInfo(handle_t monitor, void *info)
 }
 EXPORT int32_t GetMonitorInfoA(handle_t monitor, void *info) { return GetMonitorInfo(monitor, info); }
 EXPORT int32_t GetMonitorInfoW(handle_t monitor, void *info) { return GetMonitorInfo(monitor, info); }
+
+/*
+ * GetWindowRect and GetClientRect. LibreWPF's stand-ins know only the windows passed to SetWindowPos and
+ * answer an empty rectangle for the app's own WPF windows. The startup hook passes a function that answers
+ * those from WPF in device pixels (client is nonzero for the client rectangle); it returns 0 for any other
+ * handle, which then gets LibreWPF's answer.
+ */
+typedef int32_t (*window_rect_t)(handle_t window, rect_t *rect, int32_t client);
+static window_rect_t window_rect;
+
+/* LibreWPF's definitions, renamed at compile time (see Build above). */
+int32_t librewpf_GetWindowRect(handle_t window, rect_t *rect);
+int32_t librewpf_GetClientRect(handle_t window, rect_t *rect);
+
+/* Called by the startup hook with the managed window-rectangle function. */
+EXPORT void dnvlf_set_window_rect_function(window_rect_t function)
+{
+	window_rect = function;
+}
+
+EXPORT int32_t GetWindowRect(handle_t window, rect_t *rect)
+{
+	if (rect && window_rect && window_rect(window, rect, 0))
+		return 1;
+	return librewpf_GetWindowRect(window, rect);
+}
+
+EXPORT int32_t GetClientRect(handle_t window, rect_t *rect)
+{
+	if (rect && window_rect && window_rect(window, rect, 1))
+		return 1;
+	return librewpf_GetClientRect(window, rect);
+}
 
 /* dwmapi */
 FAILS(int32_t, DwmGetWindowAttribute, E_FAIL, "E_FAIL")
