@@ -2,8 +2,8 @@
  * win32extra.c - Win32 functions that the stand-in libraries of LibreWPF.Sdk (ProGPU.Wpf.Sdk.Win32Compat.c)
  * do not implement and that WPF applications and their control libraries call.
  *
- * install.sh links this file and LibreWPF's source into one library and installs it under every stand-in
- * name (user32.dll.so, kernel32.dll.so and the others), as LibreWPF.Sdk does with its own source alone. A
+ * install.sh links this file and LibreWPF's source into one library, win32compat.so, and links every
+ * stand-in name (user32.dll.so, kernel32.dll.so and the others) to it, so it is mapped once. A
  * function that LibreWPF also defines fails the link as a duplicate symbol, which is the signal to remove it
  * here. The few that this file replaces (GetCursorPos, GetMonitorInfo) install.sh compiles from LibreWPF's
  * source under a "librewpf_" name, and the replacements fall back to them.

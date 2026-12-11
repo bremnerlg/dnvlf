@@ -25,6 +25,7 @@ internal static class CompatPatches
         Install("Clipboard", ClipboardPatch.Install);
         Install("LicenseKeys", LicenseKeysPatch.Install);
         Install("ScreenBridge", ScreenBridge.Install);
+        Install("NativeBridges", NativeBridges.Install);
         Install("DevExpress", DevExpressPatches.Install);
         DevExpressPatches.InstallOnLoad();
         InstallOnLoad("System.Management", "Management", ManagementPatch.Install);

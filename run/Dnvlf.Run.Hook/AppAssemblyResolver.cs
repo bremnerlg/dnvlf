@@ -138,8 +138,6 @@ internal static class AppAssemblyResolver
             {
                 Diagnostics.Append(Diagnostics.CompatLogName, "NATIVE " + libraryName + " -> " + candidate
                     + " (requested by " + assembly.GetName().Name + ")");
-                Dnvlf.Compat.BluetoothPatch.AttachNativeBridge(handle);
-                Dnvlf.Compat.ScreenBridge.AttachNativeBridge(handle);
                 return handle;
             }
         }

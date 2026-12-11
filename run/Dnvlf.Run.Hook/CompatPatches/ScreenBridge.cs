@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -18,7 +17,7 @@ namespace Dnvlf.Compat;
 /// LibreWPF's stand-ins answer GetCursorPos with (0, 0) and GetMonitorInfo with failure, so code that puts a
 /// window at the cursor or inside a monitor's work area (WPF's own Window, and apps through user32) puts it at
 /// the screen's corner or not at all. The stand-ins' GetCursorPos, MonitorFromPoint and GetMonitorInfo call
-/// the functions here once <see cref="AttachNativeBridge"/> has passed them:
+/// the functions here once <see cref="NativeBridges"/> has passed them:
 /// <list type="bullet">
 /// <item>the cursor from LibreWPF's monitor service, which asks the X server; on Wayland, which has no global
 /// pointer position, the last position WPF's mouse saw in one of the app's windows;</item>
@@ -30,9 +29,6 @@ namespace Dnvlf.Compat;
 /// </summary>
 internal static class ScreenBridge
 {
-    /// <summary>The user32 stand-ins in the framework folder, which the runtime's own probing loads.</summary>
-    private static readonly string[] User32StandIns = { "user32.dll.so", "libuser32.dll.so" };
-
     /// <summary>Export of the stand-ins that takes the managed functions.</summary>
     private const string Setter = "dnvlf_set_screen_functions";
 
@@ -73,7 +69,10 @@ internal static class ScreenBridge
     private static SilkNetWpfMonitorService monitorService;
 
     /// <summary>MouseDevice.GetScreenPositionFromSystem: the last position WPF saw, in screen pixels.</summary>
-    private static MethodInfo screenPositionMethod;
+    private static Func<MouseDevice, Point> screenPosition;
+
+    /// <summary>Whether LibreWPF's pointer query has failed (always so on Wayland); it is not asked again.</summary>
+    private static bool pointerQueryFailed;
 
     /// <summary>The last monitor list read.</summary>
     private static MonitorTable monitors = new MonitorTable();
@@ -94,27 +93,17 @@ internal static class ScreenBridge
     [ThreadStatic]
     private static bool busy;
 
-    /// <summary>
-    /// Records the main thread and passes the functions to the framework's user32 stand-ins: an app's
-    /// DllImport("user32.dll") reaches them through the runtime's own probing, not the hook's resolver.
-    /// </summary>
+    /// <summary>Records the main thread, which <see cref="NativeBridges"/> needs before it attaches the functions.</summary>
     public static void Install()
     {
         mainThread = Thread.CurrentThread;
-        screenPositionMethod = typeof(MouseDevice).GetMethod("GetScreenPositionFromSystem", BindingFlags.Instance | BindingFlags.NonPublic);
-        string framework = Path.GetDirectoryName(typeof(ScreenBridge).Assembly.Location);
-        foreach (string standIn in User32StandIns)
-        {
-            if (NativeLibrary.TryLoad(Path.Combine(framework, standIn), out IntPtr library))
-            {
-                AttachNativeBridge(library);
-            }
-        }
+        MethodInfo method = typeof(MouseDevice).GetMethod("GetScreenPositionFromSystem", BindingFlags.Instance | BindingFlags.NonPublic);
+        screenPosition = method?.CreateDelegate<Func<MouseDevice, Point>>();
         Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: user32 cursor position and monitors from LibreWPF's monitor service");
     }
 
-    /// <summary>Passes the managed functions to a Win32 stand-in that takes them.</summary>
-    /// <param name="library">Handle of a loaded native library.</param>
+    /// <summary>Passes the managed functions to the Win32 stand-in library.</summary>
+    /// <param name="library">Handle of the loaded stand-in library.</param>
     public static unsafe void AttachNativeBridge(IntPtr library)
     {
         if (mainThread != null && NativeLibrary.TryGetExport(library, Setter, out IntPtr setter))
@@ -212,15 +201,20 @@ internal static class ScreenBridge
     /// <summary>The pointer from the X server, else WPF's last pointer position in one of the app's windows.</summary>
     private static bool TryReadCursor(out int x, out int y)
     {
-        if (Service().TryGetPointerScreenPosition(out double screenX, out double screenY) && double.IsFinite(screenX) && double.IsFinite(screenY))
+        if (!pointerQueryFailed)
         {
-            x = (int)Math.Round(screenX);
-            y = (int)Math.Round(screenY);
-            return true;
+            if (Service().TryGetPointerScreenPosition(out double screenX, out double screenY) && double.IsFinite(screenX) && double.IsFinite(screenY))
+            {
+                x = (int)Math.Round(screenX);
+                y = (int)Math.Round(screenY);
+                return true;
+            }
+            pointerQueryFailed = true;
         }
         MouseDevice mouse = Mouse.PrimaryDevice;
-        if (screenPositionMethod != null && mouse?.ActiveSource != null && screenPositionMethod.Invoke(mouse, null) is Point position)
+        if (screenPosition != null && mouse?.ActiveSource != null)
         {
+            Point position = screenPosition(mouse);
             x = (int)Math.Round(position.X);
             y = (int)Math.Round(position.Y);
             return true;

@@ -19,7 +19,7 @@ namespace Dnvlf.Compat;
 /// adapter, the original runs and fails as on a Windows PC without a radio, and the next use tries again.
 ///
 /// <c>BluetoothAPIs.dll!BluetoothRemoveDevice</c> is answered by the Win32 stand-in, which calls
-/// <see cref="RemoveDevice"/> once <see cref="AttachNativeBridge"/> has passed it to a loaded stand-in.
+/// <see cref="RemoveDevice"/> once <see cref="NativeBridges"/> has passed it to the stand-in library.
 /// </summary>
 internal static class BluetoothPatch
 {
@@ -61,8 +61,8 @@ internal static class BluetoothPatch
         }
     }
 
-    /// <summary>Passes the managed BluetoothRemoveDevice to a Win32 stand-in that takes it.</summary>
-    /// <param name="library">Handle of a loaded native library.</param>
+    /// <summary>Passes the managed BluetoothRemoveDevice to the Win32 stand-in library.</summary>
+    /// <param name="library">Handle of the loaded stand-in library.</param>
     public static unsafe void AttachNativeBridge(IntPtr library)
     {
         if (NativeLibrary.TryGetExport(library, RemoveDeviceSetter, out IntPtr setter))

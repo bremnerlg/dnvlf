@@ -240,9 +240,12 @@ if [ -z "$shim_option" ]; then
 		-o "$scratch/librewpf-win32compat.o" "$NUGET/librewpf.sdk/$LIBREWPF_VERSION/targets/ProGPU.Wpf.Sdk.Win32Compat.c"
 	cc -shared -fPIC -O2 -fvisibility=hidden -o "$scratch/win32compat.so" \
 		"$scratch/librewpf-win32compat.o" "$ROOT/run/shims/win32extra.c"
+	# One file, every name a link to it: the dynamic loader then maps it once whichever name is opened, so
+	# the functions the startup hook passes to it (NativeBridges.cs) reach every caller.
+	cp -f "$scratch/win32compat.so" "$FRAMEWORK/win32compat.so"
 	for module in kernel32 user32 gdi32 dwmapi uxtheme shell32 gdiplus comdlg32 bluetoothapis; do
-		cp -f "$scratch/win32compat.so" "$FRAMEWORK/$module.dll.so"
-		cp -f "$scratch/win32compat.so" "$FRAMEWORK/lib$module.dll.so"
+		ln -sfn win32compat.so "$FRAMEWORK/$module.dll.so"
+		ln -sfn win32compat.so "$FRAMEWORK/lib$module.dll.so"
 	done
 fi
 rm -rf "$scratch"

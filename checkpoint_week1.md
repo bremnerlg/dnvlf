@@ -442,7 +442,7 @@ The dev loop used for the run work rebuilds only what changed instead of running
 
 - the startup hook: build `run/Dnvlf.Run.Hook` as `install.sh` does and copy its DLLs into the framework
   folder;
-- the Win32 stand-ins: the two `cc` lines of `install.sh` and the copy to the 18 names;
+- the Win32 stand-ins: the two `cc` lines of `install.sh`, the copy of `win32compat.so` and its 18 links;
 - the framework's packages: the "Assembling the WPF runtime" step with the extra `PackageReference`.
 
 ## Assembly identity reader
