@@ -67,7 +67,7 @@ jobs:
       - name: Install the packages LibreWPF needs
         run: |
           ./install-deps.sh
-          sudo apt-get install -y xvfb x11-utils libxtst6 socat
+          sudo apt-get install -y xvfb x11-utils libxtst6 socat dbus python3-dbus python3-gi
 
       - name: Install dnvlf
         run: |
@@ -82,6 +82,9 @@ jobs:
 
       - name: Serial ports and WMI device events against socat ports
         run: tests/run/run-serialwmi.sh "$RUNNER_TEMP/serialwmi"
+
+      - name: Bluetooth through BlueZ against a simulated bluetoothd
+        run: tests/run/run-bluetooth.sh "$RUNNER_TEMP/bluetooth"
 
       - name: Keep the screenshot
         if: always()
