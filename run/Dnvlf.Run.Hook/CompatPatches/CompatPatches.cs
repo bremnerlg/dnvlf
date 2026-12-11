@@ -23,6 +23,7 @@ internal static class CompatPatches
         Install("DispatcherInput", DispatcherInputPatch.Install);
         Install("PortalFileDialog", PortalFileDialogPatch.Install);
         Install("Clipboard", ClipboardPatch.Install);
+        Install("LicenseKeys", LicenseKeysPatch.Install);
         Install("DevExpress", DevExpressPatches.Install);
         DevExpressPatches.InstallOnLoad();
         InstallOnLoad("System.Management", "Management", ManagementPatch.Install);
