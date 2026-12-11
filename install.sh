@@ -302,7 +302,7 @@ if ! has_icu; then
 fi
 export DNVLF_PREFIX="$PREFIX"
 case "\$1" in
-	run|desktop-entry) exec "$PREFIX/dotnet" "$SDK/dnvlf/run/Dnvlf.Run.dll" "\$@" ;;
+	run|desktop-entry|audit) exec "$PREFIX/dotnet" "$SDK/dnvlf/run/Dnvlf.Run.dll" "\$@" ;;
 esac
 exec "$PREFIX/dotnet" "\$@"
 EOF
