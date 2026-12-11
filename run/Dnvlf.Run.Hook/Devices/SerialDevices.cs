@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using Dnvlf.Run.Hook;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -49,12 +51,16 @@ internal sealed class SerialDevice
 ///
 /// DNVLF_COM_PORTS adds ports for simulators and adapters udev does not know:
 /// "COM9=/tmp/ttyV0;COM10=/dev/pts/4,10C4:EA60" (an optional USB vendor:product id makes the port look like
-/// that USB device).
+/// that USB device). A device it names is listed under that name only, and an entry whose name or device an
+/// earlier entry already has is left out.
 /// </summary>
 internal static class SerialDevices
 {
     /// <summary>Variable that names extra ports.</summary>
     public const string ExtraPortsVariable = "DNVLF_COM_PORTS";
+
+    /// <summary>DNVLF_COM_PORTS entries already reported as duplicates.</summary>
+    private static readonly ConcurrentDictionary<string, bool> DuplicateEntries = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
 
     /// <summary>Folder of the tty class in sysfs.</summary>
     private const string TtyClassFolder = "/sys/class/tty";
@@ -113,16 +119,19 @@ internal static class SerialDevices
             Dictionary<string, int> numbers = ReadNumbers();
             Dictionary<string, int> before = new Dictionary<string, int>(numbers, StringComparer.Ordinal);
             HashSet<int> reserved = new HashSet<int>();
+            HashSet<string> extraTargets = new HashSet<string>(StringComparer.Ordinal);
             foreach (SerialDevice extra in ReadExtraPorts())
             {
                 reserved.Add(ComNumber(extra.ComName));
+                extraTargets.Add(Resolve(extra.DevNode) ?? extra.DevNode);
                 devices.Add(extra);
             }
             List<(string Tty, SerialDevice Device)> ports = new List<(string, SerialDevice)>();
             foreach (string tty in ListTtys())
             {
                 SerialDevice device = Describe(tty);
-                if (device == null)
+                // A device that DNVLF_COM_PORTS names is listed under that name only.
+                if (device == null || extraTargets.Contains(Resolve(device.DevNode) ?? device.DevNode))
                 {
                     continue;
                 }
@@ -404,7 +413,10 @@ internal static class SerialDevices
         }
     }
 
-    /// <summary>Splits DNVLF_COM_PORTS into (COM name, path, optional vendor:product).</summary>
+    /// <summary>
+    /// Splits DNVLF_COM_PORTS into (COM name, path, optional vendor:product). A COM name or a device that an
+    /// earlier entry already names is left out, as Windows gives one device one name, with a compat log line.
+    /// </summary>
     private static IEnumerable<(string Com, string Path, string UsbId)> ParseExtraPorts()
     {
         string value = Environment.GetEnvironmentVariable(ExtraPortsVariable);
@@ -412,6 +424,8 @@ internal static class SerialDevices
         {
             yield break;
         }
+        HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> devices = new HashSet<string>(StringComparer.Ordinal);
         foreach (string entry in value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             int equals = entry.IndexOf('=');
@@ -419,11 +433,23 @@ internal static class SerialDevices
             {
                 continue;
             }
+            string com = entry.Substring(0, equals);
             string target = entry.Substring(equals + 1);
             int comma = target.IndexOf(',');
-            yield return (entry.Substring(0, equals), comma < 0 ? target : target.Substring(0, comma), comma < 0 ? null : target.Substring(comma + 1));
+            string path = comma < 0 ? target : target.Substring(0, comma);
+            if (!names.Add(com) || !devices.Add(Resolve(path) ?? path))
+            {
+                if (DuplicateEntries.TryAdd(entry, true))
+                {
+                    Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT " + ExtraPortsVariable + ": " + entry
+                        + " left out; an earlier entry names the same port or device");
+                }
+                continue;
+            }
+            yield return (com, path, comma < 0 ? null : target.Substring(comma + 1));
         }
     }
+
 
     /// <summary>Reads the remembered COM numbers: lines "key TAB number".</summary>
     private static Dictionary<string, int> ReadNumbers()
