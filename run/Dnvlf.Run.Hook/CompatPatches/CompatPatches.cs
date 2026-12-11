@@ -24,6 +24,7 @@ internal static class CompatPatches
         Install("PortalFileDialog", PortalFileDialogPatch.Install);
         Install("Clipboard", ClipboardPatch.Install);
         Install("LicenseKeys", LicenseKeysPatch.Install);
+        Install("ScreenBridge", ScreenBridge.Install);
         Install("DevExpress", DevExpressPatches.Install);
         DevExpressPatches.InstallOnLoad();
         InstallOnLoad("System.Management", "Management", ManagementPatch.Install);

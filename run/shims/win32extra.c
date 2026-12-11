@@ -2,17 +2,21 @@
  * win32extra.c - Win32 functions that the stand-in libraries of LibreWPF.Sdk (ProGPU.Wpf.Sdk.Win32Compat.c)
  * do not implement and that WPF applications and their control libraries call.
  *
- * install.sh compiles this file together with LibreWPF's source into one library and installs it under
- * every stand-in name (user32.dll.so, kernel32.dll.so and the others), as LibreWPF.Sdk does with its own
- * source alone. A function that LibreWPF also defines fails the link as a duplicate symbol, which is the
- * signal to remove it here.
+ * install.sh links this file and LibreWPF's source into one library and installs it under every stand-in
+ * name (user32.dll.so, kernel32.dll.so and the others), as LibreWPF.Sdk does with its own source alone. A
+ * function that LibreWPF also defines fails the link as a duplicate symbol, which is the signal to remove it
+ * here. The few that this file replaces (GetCursorPos, GetMonitorInfo) install.sh compiles from LibreWPF's
+ * source under a "librewpf_" name, and the replacements fall back to them.
  *
  * Each function returns what Windows returns on a desktop with one monitor, the default settings and no
  * window of another process: a documented default where Windows has one, otherwise the documented failure
  * value. The functions without a Windows default write one line to stderr the first time they are called,
  * so that a gap is visible in the output of "dnvlf run" instead of silent.
  *
- * Build: cc -shared -fPIC -O2 -fvisibility=hidden -o user32.dll.so ProGPU.Wpf.Sdk.Win32Compat.c win32extra.c
+ * Build:
+ *   cc -c -fPIC -O2 -fvisibility=hidden -DGetCursorPos=librewpf_GetCursorPos \
+ *     -DGetMonitorInfo=librewpf_GetMonitorInfo -o librewpf.o ProGPU.Wpf.Sdk.Win32Compat.c
+ *   cc -shared -fPIC -O2 -fvisibility=hidden -o user32.dll.so librewpf.o win32extra.c
  */
 #include <stdint.h>
 #include <sys/ioctl.h>
@@ -66,7 +70,6 @@ uint32_t GetCurrentProcessId(void);
 CONSTANT(uint32_t, GetDoubleClickTime, DOUBLE_CLICK_TIME_MS)
 CONSTANT(uint32_t, GetDpiForWindow, DEFAULT_DPI)
 CONSTANT(handle_t, GetDesktopWindow, DESKTOP_WINDOW)
-CONSTANT(handle_t, MonitorFromPoint, PRIMARY_MONITOR)
 /* No key is down, no window is minimized or maximized. */
 CONSTANT(int16_t, GetAsyncKeyState, 0)
 CONSTANT(int32_t, IsIconic, 0)
@@ -218,6 +221,79 @@ EXPORT uint32_t BluetoothRemoveDevice(const uint64_t *address)
 	}
 	return remove_device(*address & 0xFFFFFFFFFFFFull);
 }
+
+/*
+ * user32 cursor and monitors: answered by managed code (LibreWPF's monitor service and WPF's mouse) through
+ * functions the startup hook sets; until it has, LibreWPF's answers: the cursor at (0, 0), one monitor,
+ * no monitor information.
+ */
+typedef struct { int32_t x, y; } point_t;
+typedef struct { int32_t left, top, right, bottom; } rect_t;
+/* MONITORINFO, then the device name of MONITORINFOEXA (char) or MONITORINFOEXW (UTF-16). */
+typedef struct { uint32_t size; rect_t monitor; rect_t work; uint32_t flags; } monitor_info_t;
+#define MONITOR_DEVICE_NAME_LENGTH 32
+#define MONITOR_INFO_EX_A_SIZE (sizeof(monitor_info_t) + MONITOR_DEVICE_NAME_LENGTH)
+#define MONITOR_INFO_EX_W_SIZE (sizeof(monitor_info_t) + 2 * MONITOR_DEVICE_NAME_LENGTH)
+/* MonitorFromPoint flags MONITOR_DEFAULTTONULL and MONITOR_DEFAULTTOPRIMARY. */
+#define MONITOR_DEFAULT_TO_NULL 0
+#define MONITOR_DEFAULT_TO_PRIMARY 1
+
+/* Each returns 0 when it has no answer. */
+typedef int32_t (*cursor_position_t)(point_t *point);
+typedef handle_t (*monitor_from_point_t)(int32_t x, int32_t y, uint32_t flags);
+typedef int32_t (*monitor_rects_t)(handle_t monitor, rect_t *bounds, rect_t *work, uint32_t *flags, uint32_t *number);
+static cursor_position_t cursor_position;
+static monitor_from_point_t monitor_from_point;
+static monitor_rects_t monitor_rects;
+
+/* LibreWPF's definitions, renamed at compile time (see Build above). */
+int32_t librewpf_GetCursorPos(point_t *point);
+int32_t librewpf_GetMonitorInfo(handle_t monitor, void *info);
+
+/* Called by the startup hook with the managed cursor and monitor functions. */
+EXPORT void dnvlf_set_screen_functions(cursor_position_t cursor, monitor_from_point_t from_point, monitor_rects_t rects)
+{
+	cursor_position = cursor;
+	monitor_from_point = from_point;
+	monitor_rects = rects;
+}
+
+EXPORT int32_t GetCursorPos(point_t *point)
+{
+	if (point && cursor_position && cursor_position(point))
+		return 1;
+	return librewpf_GetCursorPos(point);
+}
+
+EXPORT handle_t MonitorFromPoint(point_t point, uint32_t flags)
+{
+	if (monitor_from_point)
+		return monitor_from_point(point.x, point.y, flags);
+	return flags == MONITOR_DEFAULT_TO_NULL && (point.x || point.y) ? 0 : PRIMARY_MONITOR;
+}
+
+/* Fills MONITORINFO, or MONITORINFOEXA/W with the device name "\\.\DISPLAYn" by cbSize, as Windows does. */
+EXPORT int32_t GetMonitorInfo(handle_t monitor, void *info)
+{
+	monitor_info_t *result = info;
+	uint32_t number = 0;
+	if (!result || result->size < sizeof(monitor_info_t) || !monitor_rects
+		|| !monitor_rects(monitor, &result->monitor, &result->work, &result->flags, &number))
+		return librewpf_GetMonitorInfo(monitor, info);
+	char name[MONITOR_DEVICE_NAME_LENGTH] = { 0 };
+	snprintf(name, sizeof name, "\\\\.\\DISPLAY%u", number);
+	char *after = (char *)info + sizeof(monitor_info_t);
+	if (result->size == MONITOR_INFO_EX_W_SIZE) {
+		uint16_t *wide = (uint16_t *)after;
+		for (int i = 0; i < MONITOR_DEVICE_NAME_LENGTH; i++)
+			wide[i] = (unsigned char)name[i];
+	} else if (result->size == MONITOR_INFO_EX_A_SIZE) {
+		memcpy(after, name, sizeof name);
+	}
+	return 1;
+}
+EXPORT int32_t GetMonitorInfoA(handle_t monitor, void *info) { return GetMonitorInfo(monitor, info); }
+EXPORT int32_t GetMonitorInfoW(handle_t monitor, void *info) { return GetMonitorInfo(monitor, info); }
 
 /* dwmapi */
 FAILS(int32_t, DwmGetWindowAttribute, E_FAIL, "E_FAIL")
