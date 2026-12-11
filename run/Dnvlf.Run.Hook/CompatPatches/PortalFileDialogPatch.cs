@@ -274,7 +274,8 @@ internal static class PortalFileDialogPatch
 
     /// <summary>
     /// Splits a WPF filter ("CSV files|*.csv|All files|*.*") into names and patterns; "*.*" becomes "*",
-    /// which matches names without a dot too, as on Windows.
+    /// which matches names without a dot too, as on Windows, and letters match either case
+    /// (<see cref="IgnoreCase"/>).
     /// </summary>
     private static List<(string Name, string[] Patterns)> ParseFilter(string filter)
     {
@@ -283,13 +284,46 @@ internal static class PortalFileDialogPatch
         for (int index = 0; index + 1 < parts.Length; index += 2)
         {
             string[] patterns = parts[index + 1].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(pattern => pattern == "*.*" ? "*" : pattern).ToArray();
+                .Select(pattern => pattern == "*.*" ? "*" : IgnoreCase(pattern)).ToArray();
             if (patterns.Length > 0)
             {
                 filters.Add((parts[index].Trim(), patterns));
             }
         }
         return filters;
+    }
+
+    /// <summary>
+    /// A glob whose letters match either case ("*.ezi" becomes "*.[eE][zZ][iI]"): Windows matches dialog
+    /// filters without regard to case, the portal's file choosers (GTK, KDE) with it. Letters already inside
+    /// a bracket expression stay as written.
+    /// </summary>
+    private static string IgnoreCase(string pattern)
+    {
+        StringBuilder result = new StringBuilder(pattern.Length * 4);
+        bool inBrackets = false;
+        foreach (char character in pattern)
+        {
+            if (character == '[')
+            {
+                inBrackets = true;
+            }
+            else if (character == ']')
+            {
+                inBrackets = false;
+            }
+            char lower = char.ToLowerInvariant(character);
+            char upper = char.ToUpperInvariant(character);
+            if (inBrackets || lower == upper)
+            {
+                result.Append(character);
+            }
+            else
+            {
+                result.Append('[').Append(lower).Append(upper).Append(']');
+            }
+        }
+        return result.ToString();
     }
 
     /// <summary>Reads Response(u code, a{sv} results): the code and the "uris" result.</summary>
