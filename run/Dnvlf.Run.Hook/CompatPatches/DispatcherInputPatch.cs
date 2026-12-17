@@ -209,16 +209,22 @@ internal static class DispatcherInputPatch
             pumpDispatcher = Dispatcher.FromThread(Thread.CurrentThread);
         }
         pumpDepth++;
+        ExceptionDispatchInfo thrown;
         try
         {
             orig(window, externallyPumpedPopup, pumpModalEvents);
         }
+        catch when (pending != null)
+        {
+            Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT unhandled exception in a pump that threw itself: " + pending.SourceException);
+            throw;
+        }
         finally
         {
             pumpDepth--;
+            thrown = pending;
+            pending = outer;
         }
-        ExceptionDispatchInfo thrown = pending;
-        pending = outer;
         thrown?.Throw();
     }
 }
