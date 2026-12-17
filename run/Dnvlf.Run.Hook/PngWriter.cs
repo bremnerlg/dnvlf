@@ -53,7 +53,7 @@ internal static class PngWriter
         WriteChunk(file, "IHDR", header);
 
         using MemoryStream compressed = new MemoryStream();
-        using (ZLibStream zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
+        using (ZLibStream zlib = new ZLibStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
         {
             byte[] row = new byte[1 + width * BytesPerPixel];
             row[0] = FilterNone;

@@ -44,6 +44,9 @@ internal static class ClipboardPatch
         ("xclip", "-selection clipboard -t image/png -i"),
     };
 
+    /// <summary>Bytes per BGRA pixel.</summary>
+    private const int BytesPerPixel = 4;
+
     /// <summary>Longest wait for a clipboard program to take an image.</summary>
     private static readonly TimeSpan ImageCopyTimeout = TimeSpan.FromSeconds(5);
 
@@ -51,7 +54,10 @@ internal static class ClipboardPatch
     private static Hook getHook, setHook;
 
     /// <summary>Private fields of PortableClipboardService.</summary>
-    private static FieldInfo dataObjectField, managedStateField, getTextField, syncField;
+    private static FieldInfo dataObjectField, managedStateField, getTextField;
+
+    /// <summary>PortableClipboardService's lock (its readonly s_sync), read once at install.</summary>
+    private static object sync;
 
     /// <summary>When the system clipboard was last read.</summary>
     private static readonly Stopwatch SinceCheck = new Stopwatch();
@@ -85,7 +91,7 @@ internal static class ClipboardPatch
         dataObjectField = service.GetField("s_dataObject", Private) ?? throw new MissingFieldException(service.FullName, "s_dataObject");
         managedStateField = service.GetField("s_hasManagedClipboardState", Private) ?? throw new MissingFieldException(service.FullName, "s_hasManagedClipboardState");
         getTextField = service.GetField("s_getText", Private) ?? throw new MissingFieldException(service.FullName, "s_getText");
-        syncField = service.GetField("s_sync", Private) ?? throw new MissingFieldException(service.FullName, "s_sync");
+        sync = (service.GetField("s_sync", Private) ?? throw new MissingFieldException(service.FullName, "s_sync")).GetValue(null);
         MethodInfo tryGet = service.GetMethod("TryGetDataObject", Private) ?? throw new MissingMethodException(service.FullName, "TryGetDataObject");
         getHook = new Hook(tryGet, new DetourTryGetDataObject(TryGetDataObjectDetour));
         MethodInfo trySet = service.GetMethod("TrySetDataObject", Private) ?? throw new MissingMethodException(service.FullName, "TrySetDataObject");
@@ -96,40 +102,45 @@ internal static class ClipboardPatch
     /// <summary>A copy with an image and no text: held as LibreWPF holds it, the image published as PNG; others: the original.</summary>
     private static bool TrySetDataObjectDetour(OrigTrySetDataObject orig, IDataObject dataObject, bool copy)
     {
-        byte[] png = TextOf(dataObject) == null ? EncodePng(dataObject) : null;
-        if (png == null)
+        if (TextOf(dataObject) != null || !TryCopyPixels(dataObject, out byte[] pixels, out int width, out int height))
         {
             return orig(dataObject, copy);
         }
-        lock (syncField.GetValue(null))
+        lock (sync)
         {
             dataObjectField.SetValue(null, dataObject);
             managedStateField.SetValue(null, true);
             systemTextSeen = false;
         }
-        Task.Run(() => PublishImage(png, dataObject));
+        Task.Run(() => PublishImage(PngWriter.Write(pixels, width, height, width * BytesPerPixel), dataObject));
         return true;
     }
 
-    /// <summary>The data object's image as PNG; null when it has none or it cannot be encoded.</summary>
-    private static byte[] EncodePng(IDataObject data)
+    /// <summary>
+    /// The data object's image as BGRA rows, copied on the calling thread, which owns the bitmap; the PNG is
+    /// written from them on a pool thread. False when there is no image or its pixels cannot be read.
+    /// </summary>
+    private static bool TryCopyPixels(IDataObject data, out byte[] pixels, out int width, out int height)
     {
+        pixels = null;
+        width = height = 0;
         try
         {
             if (data == null || !data.GetDataPresent(DataFormats.Bitmap) || data.GetData(DataFormats.Bitmap) is not BitmapSource image)
             {
-                return null;
+                return false;
             }
             BitmapSource bgra = image.Format == PixelFormats.Bgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
-            int stride = bgra.PixelWidth * 4;
-            byte[] pixels = new byte[stride * bgra.PixelHeight];
-            bgra.CopyPixels(pixels, stride, 0);
-            return PngWriter.Write(pixels, bgra.PixelWidth, bgra.PixelHeight, stride);
+            width = bgra.PixelWidth;
+            height = bgra.PixelHeight;
+            pixels = new byte[width * BytesPerPixel * height];
+            bgra.CopyPixels(pixels, width * BytesPerPixel, 0);
+            return true;
         }
         catch (Exception e)
         {
-            LogImageFailure("encoding the image failed: " + e.Message);
-            return null;
+            LogImageFailure("reading the image failed: " + e.Message);
+            return false;
         }
     }
 
@@ -154,7 +165,7 @@ internal static class ClipboardPatch
                     continue;
                 }
                 string systemText = getTextField.GetValue(null) is Func<string> getText ? getText() : null;
-                lock (syncField.GetValue(null))
+                lock (sync)
                 {
                     if (ReferenceEquals(dataObjectField.GetValue(null), copied))
                     {
@@ -185,7 +196,6 @@ internal static class ClipboardPatch
         {
             return orig(out dataObject);
         }
-        object sync = syncField.GetValue(null);
         bool held;
         lock (sync)
         {
