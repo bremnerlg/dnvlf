@@ -37,6 +37,12 @@ internal static class ManagementPatch
     /// <summary>WMI class of serial ports.</summary>
     private const string SerialPortClass = "Win32_SerialPort";
 
+    /// <summary>Superclasses of Win32_PnPEntity, nearest first, as its __DERIVATION lists them.</summary>
+    private static readonly string[] PnpEntityDerivation = { "CIM_LogicalDevice", "CIM_LogicalElement", "CIM_ManagedSystemElement" };
+
+    /// <summary>Superclasses of Win32_SerialPort, nearest first, as its __DERIVATION lists them.</summary>
+    private static readonly string[] SerialPortDerivation = new[] { "CIM_SerialController", "CIM_Controller" }.Concat(PnpEntityDerivation).ToArray();
+
     /// <summary>WMI event class of device arrival and removal.</summary>
     private const string DeviceChangeClass = "Win32_DeviceChangeEvent";
 
@@ -276,6 +282,7 @@ internal static class ManagementPatch
         return new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
         {
             ["__CLASS"] = PnpEntityClass,
+            ["__DERIVATION"] = (string[])PnpEntityDerivation.Clone(),
             ["__PATH"] = @"\\" + Environment.MachineName + @"\root\cimv2:Win32_PnPEntity.DeviceID=""" + device.PnpDeviceId.Replace(@"\", @"\\") + @"""",
             ["Caption"] = device.Name,
             ["Name"] = device.Name,
@@ -301,6 +308,7 @@ internal static class ManagementPatch
         return new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
         {
             ["__CLASS"] = SerialPortClass,
+            ["__DERIVATION"] = (string[])SerialPortDerivation.Clone(),
             ["__PATH"] = @"\\" + Environment.MachineName + @"\root\cimv2:Win32_SerialPort.DeviceID=""" + device.ComName + @"""",
             ["Caption"] = device.Name,
             ["Name"] = device.Name,
@@ -390,14 +398,13 @@ internal static class ManagementPatch
             bool creation = string.Equals(className, "__InstanceCreationEvent", StringComparison.OrdinalIgnoreCase);
             bool deletion = string.Equals(className, "__InstanceDeletionEvent", StringComparison.OrdinalIgnoreCase);
             bool operation = string.Equals(className, "__InstanceOperationEvent", StringComparison.OrdinalIgnoreCase);
-            bool serialPorts = string.Equals(FindIsA(query.Condition), SerialPortClass, StringComparison.OrdinalIgnoreCase);
             if (creation || operation)
             {
-                events.AddRange(added.Select(device => InstanceEvent("__InstanceCreationEvent", device, serialPorts, created)));
+                events.AddRange(added.SelectMany(device => InstanceEvents("__InstanceCreationEvent", device, created)));
             }
             if (deletion || operation)
             {
-                events.AddRange(removed.Select(device => InstanceEvent("__InstanceDeletionEvent", device, serialPorts, created)));
+                events.AddRange(removed.SelectMany(device => InstanceEvents("__InstanceDeletionEvent", device, created)));
             }
         }
         foreach (ManagementBaseObject item in events)
@@ -435,30 +442,21 @@ internal static class ManagementPatch
         });
     }
 
-    /// <summary>An __InstanceCreationEvent or __InstanceDeletionEvent of a port.</summary>
-    private static ManagementBaseObject InstanceEvent(string className, SerialDevice device, bool serialPort, ulong created)
+    /// <summary>
+    /// The __InstanceCreationEvent or __InstanceDeletionEvent of a port, one for each class it is an instance
+    /// of (Win32_PnPEntity and Win32_SerialPort), as WMI raises them; the query's ISA picks among them.
+    /// </summary>
+    private static IEnumerable<ManagementBaseObject> InstanceEvents(string className, SerialDevice device, ulong created)
     {
-        ManagementBaseObject target = NewObject<ManagementObject>(serialPort ? SerialPort(device) : PnpEntity(device));
-        return NewObject<ManagementBaseObject>(new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+        foreach (Dictionary<string, object> target in new[] { PnpEntity(device), SerialPort(device) })
         {
-            ["__CLASS"] = className,
-            ["TargetInstance"] = target,
-            ["TIME_CREATED"] = created,
-        });
-    }
-
-    /// <summary>The class named by the first ISA of a condition; null when there is none.</summary>
-    private static string FindIsA(WqlNode node)
-    {
-        if (node == null)
-        {
-            return null;
+            yield return NewObject<ManagementBaseObject>(new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["__CLASS"] = className,
+                ["TargetInstance"] = NewObject<ManagementObject>(target),
+                ["TIME_CREATED"] = created,
+            });
         }
-        if (node.Operator == "ISA")
-        {
-            return Convert.ToString(node.Value, System.Globalization.CultureInfo.InvariantCulture);
-        }
-        return FindIsA(node.Left) ?? FindIsA(node.Right);
     }
 
     /// <summary>Reads a property, following dots into embedded objects.</summary>
@@ -476,12 +474,16 @@ internal static class ManagementPatch
         return null;
     }
 
-    /// <summary>Whether a property holds an object of the named class.</summary>
+    /// <summary>Whether a property holds an object of the named class or of a class derived from it.</summary>
     private static bool IsA(Dictionary<string, object> properties, string name, string className)
     {
-        object value = Lookup(properties, name);
-        return value is ManagementBaseObject inner
-            && string.Equals(Convert.ToString(Lookup(PropertiesOf(inner), "__CLASS")), className, StringComparison.OrdinalIgnoreCase);
+        if (Lookup(properties, name) is not ManagementBaseObject inner)
+        {
+            return false;
+        }
+        Dictionary<string, object> innerProperties = PropertiesOf(inner);
+        return string.Equals(Convert.ToString(Lookup(innerProperties, "__CLASS")), className, StringComparison.OrdinalIgnoreCase)
+            || (Lookup(innerProperties, "__DERIVATION") is string[] derivation && derivation.Contains(className, StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>Parses a query; outside the subset, throws ManagementException as an invalid query does.</summary>
