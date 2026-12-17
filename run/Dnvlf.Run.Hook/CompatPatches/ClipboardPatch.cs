@@ -3,7 +3,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -50,9 +49,6 @@ internal static class ClipboardPatch
 
     /// <summary>The detours; kept so they stay installed.</summary>
     private static Hook getHook, setHook;
-
-    /// <summary>Whether a failure to publish an image has been logged, so the log gets one line.</summary>
-    private static int imageFailureLogged;
 
     /// <summary>Private fields of PortableClipboardService.</summary>
     private static FieldInfo dataObjectField, managedStateField, getTextField, syncField;
@@ -179,10 +175,7 @@ internal static class ClipboardPatch
     /// <summary>Logs the first failure to publish an image.</summary>
     private static void LogImageFailure(string what)
     {
-        if (Interlocked.Exchange(ref imageFailureLogged, 1) == 0)
-        {
-            Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT clipboard image: " + what);
-        }
+        Diagnostics.AppendOnce("clipboard image", "COMPAT clipboard image: " + what);
     }
 
     /// <summary>Forgets what LibreWPF holds when another app has copied since, then runs the original.</summary>

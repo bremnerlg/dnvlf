@@ -1,4 +1,3 @@
-using System.Threading;
 using Dnvlf.Run.Hook;
 using MonoMod.RuntimeDetour;
 using ProGPU.Backend;
@@ -21,9 +20,6 @@ internal static class ModalHintPatch
     /// <summary>The detour; kept so it stays installed.</summary>
     private static Hook hintHook;
 
-    /// <summary>Whether the compat log has the fallback line.</summary>
-    private static int logged;
-
     /// <summary>Signature of TryBeginModalHint.</summary>
     private delegate bool OrigTryBeginModalHint(SilkWindowController self, out NativeWindowModalHint hint);
 
@@ -45,10 +41,7 @@ internal static class ModalHintPatch
         {
             return true;
         }
-        if (Interlocked.Exchange(ref logged, 1) == 0)
-        {
-            Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT the X11 window manager did not take the modal hint; dialogs open without it");
-        }
+        Diagnostics.AppendOnce("modal hint", "COMPAT the X11 window manager did not take the modal hint; dialogs open without it");
         hint = null;
         return true;
     }

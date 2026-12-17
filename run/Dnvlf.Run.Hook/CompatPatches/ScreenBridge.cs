@@ -97,9 +97,6 @@ internal static class ScreenBridge
     /// <summary>Whether <see cref="lastCursor"/> holds a position.</summary>
     private static volatile bool hasCursor;
 
-    /// <summary>Whether a failure has been logged, so the log gets one line.</summary>
-    private static int failureLogged;
-
     /// <summary>Set while this thread asks LibreWPF or WPF, so a call back into GetCursorPos does not recurse.</summary>
     [ThreadStatic]
     private static bool busy;
@@ -339,9 +336,6 @@ internal static class ScreenBridge
     /// <summary>Logs the first failure; the functions then answer from what they know.</summary>
     private static void LogFailure(string what, Exception e)
     {
-        if (Interlocked.Exchange(ref failureLogged, 1) == 0)
-        {
-            Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT " + what + " for the user32 stand-ins failed: " + e);
-        }
+        Diagnostics.AppendOnce("user32 stand-ins", "COMPAT " + what + " for the user32 stand-ins failed: " + e);
     }
 }

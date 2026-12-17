@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -58,9 +57,6 @@ internal static class SerialDevices
 {
     /// <summary>Variable that names extra ports.</summary>
     public const string ExtraPortsVariable = "DNVLF_COM_PORTS";
-
-    /// <summary>DNVLF_COM_PORTS entries already reported as duplicates.</summary>
-    private static readonly ConcurrentDictionary<string, bool> DuplicateEntries = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
 
     /// <summary>Folder of the tty class in sysfs.</summary>
     private const string TtyClassFolder = "/sys/class/tty";
@@ -439,11 +435,8 @@ internal static class SerialDevices
             string path = comma < 0 ? target : target.Substring(0, comma);
             if (!names.Add(com) || !devices.Add(Resolve(path) ?? path))
             {
-                if (DuplicateEntries.TryAdd(entry, true))
-                {
-                    Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT " + ExtraPortsVariable + ": " + entry
-                        + " left out; an earlier entry names the same port or device");
-                }
+                Diagnostics.AppendOnce(ExtraPortsVariable + " " + entry, "COMPAT " + ExtraPortsVariable + ": " + entry
+                    + " left out; an earlier entry names the same port or device");
                 continue;
             }
             yield return (com, path, comma < 0 ? null : target.Substring(comma + 1));
