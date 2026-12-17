@@ -54,7 +54,7 @@ internal static class DispatcherInputPatch
     [ThreadStatic]
     private static int pumpDepth;
 
-    /// <summary>This thread's dispatcher, read when the outermost pump starts; null when it has none.</summary>
+    /// <summary>This thread's dispatcher, read at the first outermost pump and again after it shuts down; null when it has none.</summary>
     [ThreadStatic]
     private static Dispatcher pumpDispatcher;
 
@@ -204,7 +204,7 @@ internal static class DispatcherInputPatch
     {
         ExceptionDispatchInfo outer = pending;
         pending = null;
-        if (pumpDepth == 0)
+        if (pumpDepth == 0 && (pumpDispatcher == null || pumpDispatcher.HasShutdownFinished))
         {
             pumpDispatcher = Dispatcher.FromThread(Thread.CurrentThread);
         }
