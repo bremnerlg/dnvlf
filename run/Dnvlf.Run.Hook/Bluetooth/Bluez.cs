@@ -169,14 +169,17 @@ internal static class Bluez
 
     /// <summary>
     /// Runs a BR/EDR inquiry for a time, as a Windows inquiry blocks for its length, and returns the devices
-    /// that answered (those with a signal strength), read before discovery stops.
+    /// that answered (those with a signal strength), read before discovery stops. Each inquiry is a D-Bus
+    /// client of its own: BlueZ keeps discovery running while any client asks for it, so inquiries that
+    /// overlap in this process do not end each other's.
     /// </summary>
     /// <param name="adapterPath">The adapter.</param>
     /// <param name="length">Length of the inquiry.</param>
     /// <param name="stopWhenFound">Address that ends the inquiry early once seen; null to run the full length.</param>
     public static List<BluezDevice> Discover(string adapterPath, TimeSpan length, string stopWhenFound)
     {
-        DBusConnection bus = Connection();
+        using DBusConnection bus = new DBusConnection(DBusAddress.System);
+        Wait(bus.ConnectAsync().AsTask());
         try
         {
             CallSetDiscoveryFilter(bus, adapterPath);
