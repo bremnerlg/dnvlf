@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Text;
+using System.Threading;
 
 namespace Dnvlf.Run.Hook;
 
@@ -14,10 +16,10 @@ namespace Dnvlf.Run.Hook;
 internal static class ExceptionLog
 {
     /// <summary>Maximum number of entries written to the log.</summary>
-    public const int MaxEntries = 500;
+    private const int MaxEntries = 500;
 
     /// <summary>Number of stack frames written per entry.</summary>
-    public const int FramesPerEntry = 5;
+    private const int FramesPerEntry = 5;
 
     /// <summary>Frames to skip at the top of the captured stack (the handler itself).</summary>
     private const int SkipHandlerFrames = 1;
@@ -28,7 +30,7 @@ internal static class ExceptionLog
     /// <summary>Entries written so far.</summary>
     private static int written;
 
-    /// <summary>Distinct (type, message, top frame) keys already written.</summary>
+    /// <summary>Distinct (type, message, throwing method) keys already written.</summary>
     private static readonly HashSet<string> Seen = new HashSet<string>();
 
     /// <summary>Set while the handler runs, so exceptions raised inside it are not logged recursively.</summary>
@@ -42,56 +44,51 @@ internal static class ExceptionLog
         AppDomain.CurrentDomain.UnhandledException += OnUnhandled;
     }
 
-    /// <summary>Records one first-chance exception unless the cap is reached or the same one was already logged.</summary>
+    /// <summary>
+    /// Records one first-chance exception unless the cap is reached or the same one was already logged. The key
+    /// (type, message, throwing method) needs no stack walk, so a repeat or an exception after the cap costs
+    /// almost nothing; the stack is walked only for an entry that is written.
+    /// </summary>
     /// <param name="sender">Unused.</param>
     /// <param name="e">Event data holding the exception.</param>
     private static void OnFirstChance(object sender, FirstChanceExceptionEventArgs e)
     {
-        if (inHandler)
+        if (inHandler || Volatile.Read(ref written) >= MaxEntries)
         {
             return;
         }
         inHandler = true;
         try
         {
-            StackFrame[] frames = new StackTrace(SkipHandlerFrames, false).GetFrames();
-            StringBuilder text = new StringBuilder();
-            string top = "";
-            int shown = 0;
-            if (frames != null)
-            {
-                foreach (StackFrame frame in frames)
-                {
-                    if (shown == FramesPerEntry)
-                    {
-                        break;
-                    }
-                    var method = frame.GetMethod();
-                    string name = method == null ? "?" : method.DeclaringType + "." + method.Name;
-                    if (shown == 0)
-                    {
-                        top = name;
-                    }
-                    text.Append("    at ").Append(name).AppendLine();
-                    shown++;
-                }
-            }
             string message = e.Exception.Message ?? "";
             if (message.Length > MaxMessageLength)
             {
                 message = message.Substring(0, MaxMessageLength);
             }
             message = message.Replace("\r", " ").Replace("\n", " ");
-            string key = e.Exception.GetType().FullName + "|" + message + "|" + top;
+            MethodBase thrower = e.Exception.TargetSite;
+            string key = e.Exception.GetType().FullName + "|" + message + "|" + thrower?.DeclaringType + "." + thrower?.Name;
+            int number;
             lock (Seen)
             {
                 if (written >= MaxEntries || !Seen.Add(key))
                 {
                     return;
                 }
-                written++;
+                number = ++written;
             }
-            Diagnostics.Append(Diagnostics.ExceptionLogName, "#" + written + " " + e.Exception.GetType().FullName
+            if (number == MaxEntries)
+            {
+                AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;
+            }
+            StackFrame[] frames = new StackTrace(SkipHandlerFrames, false).GetFrames();
+            StringBuilder text = new StringBuilder();
+            for (int index = 0; frames != null && index < frames.Length && index < FramesPerEntry; index++)
+            {
+                MethodBase method = frames[index].GetMethod();
+                text.Append("    at ").Append(method == null ? "?" : method.DeclaringType + "." + method.Name).AppendLine();
+            }
+            Diagnostics.Append(Diagnostics.ExceptionLogName, "#" + number + " " + e.Exception.GetType().FullName
                 + ": " + message + Environment.NewLine + text.ToString().TrimEnd());
         }
         catch (Exception)
