@@ -250,12 +250,23 @@ static monitor_rects_t monitor_rects;
 int32_t librewpf_GetCursorPos(point_t *point);
 int32_t librewpf_GetMonitorInfo(handle_t monitor, void *info);
 
-/* Called by the startup hook with the managed cursor and monitor functions. */
-EXPORT void dnvlf_set_screen_functions(cursor_position_t cursor, monitor_from_point_t from_point, monitor_rects_t rects)
+/*
+ * GetWindowRect and GetClientRect. LibreWPF's stand-ins know only the windows passed to SetWindowPos and
+ * answer an empty rectangle for the app's own WPF windows. The startup hook passes a function that answers
+ * those from WPF in device pixels (client is nonzero for the client rectangle); it returns 0 for any other
+ * handle, which then gets LibreWPF's answer.
+ */
+typedef int32_t (*window_rect_t)(handle_t window, rect_t *rect, int32_t client);
+static window_rect_t window_rect;
+
+/* Called by the startup hook with the managed cursor, monitor and window-rectangle functions. */
+EXPORT void dnvlf_set_screen_functions(cursor_position_t cursor, monitor_from_point_t from_point, monitor_rects_t rects,
+	window_rect_t rect_of_window)
 {
 	cursor_position = cursor;
 	monitor_from_point = from_point;
 	monitor_rects = rects;
+	window_rect = rect_of_window;
 }
 
 EXPORT int32_t GetCursorPos(point_t *point)
@@ -295,24 +306,9 @@ EXPORT int32_t GetMonitorInfo(handle_t monitor, void *info)
 EXPORT int32_t GetMonitorInfoA(handle_t monitor, void *info) { return GetMonitorInfo(monitor, info); }
 EXPORT int32_t GetMonitorInfoW(handle_t monitor, void *info) { return GetMonitorInfo(monitor, info); }
 
-/*
- * GetWindowRect and GetClientRect. LibreWPF's stand-ins know only the windows passed to SetWindowPos and
- * answer an empty rectangle for the app's own WPF windows. The startup hook passes a function that answers
- * those from WPF in device pixels (client is nonzero for the client rectangle); it returns 0 for any other
- * handle, which then gets LibreWPF's answer.
- */
-typedef int32_t (*window_rect_t)(handle_t window, rect_t *rect, int32_t client);
-static window_rect_t window_rect;
-
 /* LibreWPF's definitions, renamed at compile time (see Build above). */
 int32_t librewpf_GetWindowRect(handle_t window, rect_t *rect);
 int32_t librewpf_GetClientRect(handle_t window, rect_t *rect);
-
-/* Called by the startup hook with the managed window-rectangle function. */
-EXPORT void dnvlf_set_window_rect_function(window_rect_t function)
-{
-	window_rect = function;
-}
 
 EXPORT int32_t GetWindowRect(handle_t window, rect_t *rect)
 {

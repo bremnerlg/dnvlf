@@ -40,9 +40,6 @@ internal static class ScreenBridge
     /// <summary>Export of the stand-ins that takes the managed functions.</summary>
     private const string Setter = "dnvlf_set_screen_functions";
 
-    /// <summary>Export of the stand-ins that takes the window-rectangle function.</summary>
-    private const string WindowRectSetter = "dnvlf_set_window_rect_function";
-
     /// <summary>MonitorFromPoint flags.</summary>
     private const uint MonitorDefaultToNull = 0, MonitorDefaultToPrimary = 1;
 
@@ -117,11 +114,8 @@ internal static class ScreenBridge
         if (mainThread != null && NativeLibrary.TryGetExport(library, Setter, out IntPtr setter))
         {
             ((delegate* unmanaged<delegate* unmanaged<NativePoint*, int>, delegate* unmanaged<int, int, uint, IntPtr>,
-                delegate* unmanaged<IntPtr, NativeRect*, NativeRect*, uint*, uint*, int>, void>)setter)(&CursorPosition, &MonitorFromPoint, &MonitorRects);
-        }
-        if (mainThread != null && NativeLibrary.TryGetExport(library, WindowRectSetter, out IntPtr windowRectSetter))
-        {
-            ((delegate* unmanaged<delegate* unmanaged<IntPtr, NativeRect*, int, int>, void>)windowRectSetter)(&WindowRect);
+                delegate* unmanaged<IntPtr, NativeRect*, NativeRect*, uint*, uint*, int>, delegate* unmanaged<IntPtr, NativeRect*, int, int>, void>)setter)(
+                &CursorPosition, &MonitorFromPoint, &MonitorRects, &WindowRect);
         }
     }
 
