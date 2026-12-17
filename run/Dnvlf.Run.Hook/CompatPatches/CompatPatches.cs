@@ -28,19 +28,27 @@ internal static class CompatPatches
         Install("LicenseKeys", LicenseKeysPatch.Install);
         Install("ScreenBridge", ScreenBridge.Install);
         Install("NativeBridges", NativeBridges.Install);
-        Install("DevExpress", DevExpressPatches.Install);
-        DevExpressPatches.InstallOnLoad();
+        if (DevExpressPatches.IsApplicable())
+        {
+            Install("DevExpress", DevExpressPatches.Install);
+            InstallOnLoad(DevExpressPatches.XpfCoreAssembly, "DevExpress.Xpf.Core", DevExpressPatches.InstallXpfCore);
+        }
         InstallOnLoad("System.Management", "Management", ManagementPatch.Install);
         InstallOnLoad("System.IO.Ports", "SerialPort", SerialPortPatch.Install);
         InstallOnLoad("InTheHand.Net.Personal", "Bluetooth", BluetoothPatch.Install);
+        foreach (Assembly loaded in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            InstallFor(loaded);
+        }
     }
 
     /// <summary>Patches waiting for their assembly, by assembly name.</summary>
     private static readonly Dictionary<string, (string Name, Action Install)> Pending = new Dictionary<string, (string, Action)>(StringComparer.Ordinal);
 
     /// <summary>
-    /// Installs a patch of a framework assembly when the app first loads it, so apps that never use it do not
-    /// pay for it. Installs at once when the assembly is already loaded.
+    /// Installs a patch of an assembly when the app first loads it, so apps that never use it do not pay for
+    /// it; <see cref="InstallAll"/> installs the ones whose assembly is already loaded. The load handler is
+    /// removed once no patch is waiting.
     /// </summary>
     /// <param name="assemblyName">Simple name of the assembly the patch detours.</param>
     /// <param name="name">Name of the patch for the log.</param>
@@ -54,10 +62,6 @@ internal static class CompatPatches
                 AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
             }
             Pending[assemblyName] = (name, install);
-        }
-        foreach (Assembly loaded in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            InstallFor(loaded);
         }
     }
 
@@ -78,6 +82,10 @@ internal static class CompatPatches
             {
                 return;
             }
+            if (Pending.Count == 0)
+            {
+                AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad;
+            }
         }
         Install(patch.Name, patch.Install);
     }
@@ -85,7 +93,7 @@ internal static class CompatPatches
     /// <summary>Runs one patch installer and logs a failure without stopping the others.</summary>
     /// <param name="name">Name of the patch for the log.</param>
     /// <param name="install">The installer.</param>
-    private static void Install(string name, Action install)
+    internal static void Install(string name, Action install)
     {
         try
         {

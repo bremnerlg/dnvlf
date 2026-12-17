@@ -71,7 +71,7 @@ internal static class DevExpressPatches
     private const string IsWebAppName = "IsWebApp";
 
     /// <summary>Assembly that holds the SVG image-source converter.</summary>
-    private const string XpfCoreAssembly = "DevExpress.Xpf.Core.v22.1";
+    public const string XpfCoreAssembly = "DevExpress.Xpf.Core.v22.1";
 
     /// <summary>Type that registers DevExpress's SVG converter with the XAML parser.</summary>
     private const string SvgConverterTypeName = "DevExpress.Xpf.Core.Internal.SvgImageSourceConverter";
@@ -172,13 +172,9 @@ internal static class DevExpressPatches
     /// <summary>Signature of the detour on <c>PatchIcon</c>.</summary>
     private delegate void DetourPatchIcon(OrigPatchIcon orig, object window, object newVal);
 
-    /// <summary>Installs the theme-helper patch when the DevExpress assembly is in the app folder.</summary>
+    /// <summary>Installs the theme-helper patch; <see cref="CompatPatches"/> calls it when <see cref="IsApplicable"/>.</summary>
     public static void Install()
     {
-        if (!IsApplicable())
-        {
-            return;
-        }
         Assembly asm = Assembly.Load(DataDesktopAssembly);
         Type type = asm.GetType(HelperTypeName, true);
         const BindingFlags all = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -188,108 +184,88 @@ internal static class DevExpressPatches
             + " (call " + IsWebAppName + " -> false)");
     }
 
-    /// <summary>Subscribes to assembly loading so the SVG patch is applied when DevExpress.Xpf.Core is loaded.</summary>
-    public static void InstallOnLoad()
-    {
-        if (!IsApplicable())
-        {
-            return;
-        }
-        AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
-    }
-
     /// <summary>Returns whether the DevExpress desktop assemblies are in the app folder.</summary>
     /// <returns>True when <c>DevExpress.Data.Desktop.v22.1.dll</c> exists beside the exe.</returns>
-    private static bool IsApplicable()
+    public static bool IsApplicable()
     {
         return File.Exists(Path.Combine(AppInfo.GetAppFolder(), DataDesktopAssembly + ".dll"));
     }
 
-    /// <summary>Applies the SVG patch when DevExpress.Xpf.Core has been loaded.</summary>
-    /// <param name="sender">Unused.</param>
-    /// <param name="args">The loaded assembly.</param>
-    private static void OnAssemblyLoad(object sender, AssemblyLoadEventArgs args)
+    /// <summary>Installs the patches of DevExpress.Xpf.Core once it has loaded; one that fails does not stop the others.</summary>
+    public static void InstallXpfCore()
     {
-        if (svgHook != null || args.LoadedAssembly.GetName().Name != XpfCoreAssembly)
+        Assembly core = Assembly.Load(XpfCoreAssembly);
+        CompatPatches.Install("SvgImageSourceConverter", () => InstallSvgConverter(core));
+        CompatPatches.Install("DXWindow.PatchIcon", () => InstallPatchIcon(core));
+        CompatPatches.Install("DXWindow.CalcRootMargins", () => InstallRootMargins(core));
+        CompatPatches.Install("BarPopupBase.GetPopupRoot", () => InstallPopupRoot(core));
+        CompatPatches.Install("DXSplashScreen.Show", () => InstallSplash(core));
+    }
+
+    /// <summary>The SVG converter registration made a no-op and its field name corrected.</summary>
+    private static void InstallSvgConverter(Assembly core)
+    {
+        Type type = core.GetType(SvgConverterTypeName, true);
+        MethodInfo method = type.GetMethod(RegisterParserName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        svgHook = new Hook(method, new DetourRegister(RegisterDetour));
+        MethodInfo register = type.GetMethod(RegisterEngineName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        svgRegisterHook = new Hook(register, new DetourRegister(RegisterDetour));
+        svgCctorHook = new ILHook(type.TypeInitializer, RenameConverterField);
+        Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + SvgConverterTypeName + "."
+            + RegisterParserName + " (no-op)");
+    }
+
+    /// <summary>The icon patch of DXWindow.</summary>
+    private static void InstallPatchIcon(Assembly core)
+    {
+        Type window = core.GetType(DxWindowTypeName, true);
+        MethodInfo patchIcon = window.GetMethod(PatchIconName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        patchIconHook = new Hook(patchIcon, new DetourPatchIcon(PatchIconDetour));
+        Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + DxWindowTypeName + "." + PatchIconName
+            + " (no frame -> the icon itself)");
+    }
+
+    /// <summary>The root-margin patch of DXWindow.</summary>
+    private static void InstallRootMargins(Assembly core)
+    {
+        Type window = core.GetType(DxWindowTypeName, true);
+        MethodInfo calcRootMargins = window.GetMethod(CalcRootMarginsName, BindingFlags.Instance | BindingFlags.NonPublic, Type.EmptyTypes)
+            ?? throw new MissingMethodException(DxWindowTypeName, CalcRootMarginsName);
+        rootMarginsHook = new Hook(calcRootMargins, new DetourCalcRootMargins(CalcRootMarginsDetour));
+        Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + DxWindowTypeName + "." + CalcRootMarginsName
+            + " (no negative margin)");
+    }
+
+    /// <summary>The popup-root patch of BarPopupBase.</summary>
+    private static void InstallPopupRoot(Assembly core)
+    {
+        Type barPopup = core.GetType(BarPopupTypeName, true);
+        MethodInfo getPopupRoot = barPopup.GetMethod(GetPopupRootName, BindingFlags.Static | BindingFlags.NonPublic);
+        Type popup = getPopupRoot.GetParameters()[0].ParameterType;
+        popupRootField = popup.GetField(PopupRootField, BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new MissingFieldException(popup.FullName, PopupRootField);
+        popupRootHook = new Hook(getPopupRoot, new DetourGetPopupRoot(GetPopupRootDetour));
+        Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + BarPopupTypeName + "." + GetPopupRootName
+            + " (reads Popup._popupRoot)");
+    }
+
+    /// <summary>The splash-screen patch.</summary>
+    private static void InstallSplash(Assembly core)
+    {
+        Type splash = core.GetType(SplashTypeName, true);
+        MethodInfo show = null;
+        foreach (MethodInfo candidate in splash.GetMethods(BindingFlags.Static | BindingFlags.Public))
         {
-            return;
-        }
-        try
-        {
-            Type type = args.LoadedAssembly.GetType(SvgConverterTypeName, true);
-            MethodInfo method = type.GetMethod(RegisterParserName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            svgHook = new Hook(method, new DetourRegister(RegisterDetour));
-            MethodInfo register = type.GetMethod(RegisterEngineName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            svgRegisterHook = new Hook(register, new DetourRegister(RegisterDetour));
-            svgCctorHook = new ILHook(type.TypeInitializer, RenameConverterField);
-            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + SvgConverterTypeName + "."
-                + RegisterParserName + " (no-op)");
-        }
-        catch (Exception e)
-        {
-            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: SvgImageSourceConverter: " + e);
-        }
-        try
-        {
-            Type window = args.LoadedAssembly.GetType(DxWindowTypeName, true);
-            MethodInfo patchIcon = window.GetMethod(PatchIconName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            patchIconHook = new Hook(patchIcon, new DetourPatchIcon(PatchIconDetour));
-            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + DxWindowTypeName + "." + PatchIconName
-                + " (no frame -> the icon itself)");
-        }
-        catch (Exception e)
-        {
-            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: DXWindow.PatchIcon: " + e);
-        }
-        try
-        {
-            Type window = args.LoadedAssembly.GetType(DxWindowTypeName, true);
-            MethodInfo calcRootMargins = window.GetMethod(CalcRootMarginsName, BindingFlags.Instance | BindingFlags.NonPublic, Type.EmptyTypes)
-                ?? throw new MissingMethodException(DxWindowTypeName, CalcRootMarginsName);
-            rootMarginsHook = new Hook(calcRootMargins, new DetourCalcRootMargins(CalcRootMarginsDetour));
-            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + DxWindowTypeName + "." + CalcRootMarginsName
-                + " (no negative margin)");
-        }
-        catch (Exception e)
-        {
-            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: DXWindow.CalcRootMargins: " + e);
-        }
-        try
-        {
-            Type barPopup = args.LoadedAssembly.GetType(BarPopupTypeName, true);
-            MethodInfo getPopupRoot = barPopup.GetMethod(GetPopupRootName, BindingFlags.Static | BindingFlags.NonPublic);
-            Type popup = getPopupRoot.GetParameters()[0].ParameterType;
-            popupRootField = popup.GetField(PopupRootField, BindingFlags.Instance | BindingFlags.NonPublic)
-                ?? throw new MissingFieldException(popup.FullName, PopupRootField);
-            popupRootHook = new Hook(getPopupRoot, new DetourGetPopupRoot(GetPopupRootDetour));
-            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + BarPopupTypeName + "." + GetPopupRootName
-                + " (reads Popup._popupRoot)");
-        }
-        catch (Exception e)
-        {
-            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: BarPopupBase.GetPopupRoot: " + e);
-        }
-        try
-        {
-            Type splash = args.LoadedAssembly.GetType(SplashTypeName, true);
-            MethodInfo show = null;
-            foreach (MethodInfo candidate in splash.GetMethods(BindingFlags.Static | BindingFlags.Public))
+            if (candidate.Name == SplashShowName && !candidate.IsGenericMethodDefinition
+                && candidate.GetParameters().Length == SplashShowParameterCount
+                && candidate.GetParameters()[0].ParameterType.IsGenericType)
             {
-                if (candidate.Name == SplashShowName && !candidate.IsGenericMethodDefinition
-                    && candidate.GetParameters().Length == SplashShowParameterCount
-                    && candidate.GetParameters()[0].ParameterType.IsGenericType)
-                {
-                    show = candidate;
-                }
+                show = candidate;
             }
-            splashHook = new Hook(show, new DetourSplashShow(SplashShowDetour));
-            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + SplashTypeName + "." + SplashShowName
-                + " (splash screen not shown)");
         }
-        catch (Exception e)
-        {
-            Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch FAILED: DXSplashScreen.Show: " + e);
-        }
+        splashHook = new Hook(show, new DetourSplashShow(SplashShowDetour));
+        Diagnostics.Append(Diagnostics.CompatLogName, "# compat patch installed: " + SplashTypeName + "." + SplashShowName
+            + " (splash screen not shown)");
     }
 
     /// <summary>Detour body of <c>CalcRootMargins</c>: the original margins with each negative side raised to 0.</summary>
