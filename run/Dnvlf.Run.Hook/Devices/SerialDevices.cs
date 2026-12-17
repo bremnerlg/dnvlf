@@ -58,6 +58,10 @@ internal static class SerialDevices
     /// <summary>Variable that names extra ports.</summary>
     public const string ExtraPortsVariable = "DNVLF_COM_PORTS";
 
+    /// <summary>The entries of DNVLF_COM_PORTS, parsed on first use; the variable is read once per process.</summary>
+    private static readonly Lazy<List<(string Com, string Path, string UsbId)>> ExtraPorts =
+        new Lazy<List<(string Com, string Path, string UsbId)>>(() => new List<(string Com, string Path, string UsbId)>(ParseExtraPorts()));
+
     /// <summary>Folder of the tty class in sysfs.</summary>
     private const string TtyClassFolder = "/sys/class/tty";
 
@@ -172,7 +176,7 @@ internal static class SerialDevices
     public static List<string> WatchedFolders()
     {
         List<string> folders = new List<string> { "/dev" };
-        foreach ((string _, string path, string _) in ParseExtraPorts())
+        foreach ((string _, string path, string _) in ExtraPorts.Value)
         {
             string folder = Path.GetDirectoryName(path);
             if (folder != null && Directory.Exists(folder) && !folders.Contains(folder))
@@ -192,7 +196,7 @@ internal static class SerialDevices
         {
             return true;
         }
-        foreach ((string _, string path, string _) in ParseExtraPorts())
+        foreach ((string _, string path, string _) in ExtraPorts.Value)
         {
             if (Path.GetFileName(path) == name)
             {
@@ -379,7 +383,7 @@ internal static class SerialDevices
     /// <summary>Ports named in DNVLF_COM_PORTS whose path exists (a link whose target is gone does not).</summary>
     private static IEnumerable<SerialDevice> ReadExtraPorts()
     {
-        foreach ((string com, string path, string usbId) in ParseExtraPorts())
+        foreach ((string com, string path, string usbId) in ExtraPorts.Value)
         {
             string target = Resolve(path) ?? path;
             if (!File.Exists(target))
