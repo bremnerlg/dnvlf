@@ -389,7 +389,7 @@ internal static class Bluez
         return SocketError.TimedOut;
     }
 
-    /// <summary>Registers the agent with BlueZ once.</summary>
+    /// <summary>Registers the agent with BlueZ once it succeeds; a failed registration is tried again on the next call.</summary>
     private static void EnsureAgent(DBusConnection bus)
     {
         lock (Gate)
@@ -398,7 +398,6 @@ internal static class Bluez
             {
                 return;
             }
-            agentRegistered = true;
         }
         try
         {
@@ -410,6 +409,10 @@ internal static class Bluez
         }
         catch (DBusErrorReplyException e) when (e.ErrorName == "org.bluez.Error.AlreadyExists")
         {
+        }
+        lock (Gate)
+        {
+            agentRegistered = true;
         }
     }
 
