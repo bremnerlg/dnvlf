@@ -33,6 +33,9 @@ internal sealed class WqlNode
 
     /// <summary>Constant of a comparison: string, number or boolean.</summary>
     public object Value;
+
+    /// <summary>The pattern of a LIKE comparison, compiled when the query is parsed.</summary>
+    public Regex Like;
 }
 
 /// <summary>
@@ -99,8 +102,7 @@ internal static class Wql
                 return isA(node.Property, Convert.ToString(node.Value, CultureInfo.InvariantCulture));
             case "LIKE":
                 object text = lookup(node.Property);
-                return text != null && LikeToRegex(Convert.ToString(node.Value, CultureInfo.InvariantCulture))
-                    .IsMatch(Convert.ToString(text, CultureInfo.InvariantCulture));
+                return text != null && node.Like.IsMatch(Convert.ToString(text, CultureInfo.InvariantCulture));
             default:
                 return Compare(lookup(node.Property), node.Value, node.Operator);
         }
@@ -225,7 +227,13 @@ internal static class Wql
         }
         string normalized = op == "!=" ? "<>" : op.ToUpperInvariant();
         object value = ParseValue(tokens[position++]);
-        return new WqlNode { Operator = normalized, Property = property, Value = value };
+        return new WqlNode
+        {
+            Operator = normalized,
+            Property = property,
+            Value = value,
+            Like = normalized == "LIKE" ? LikeToRegex(Convert.ToString(value, CultureInfo.InvariantCulture)) : null,
+        };
     }
 
     /// <summary>A string, number, TRUE, FALSE or bare word.</summary>
