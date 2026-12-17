@@ -13,7 +13,7 @@ namespace Dnvlf.Run.Hook;
 internal static class MissingLog
 {
     /// <summary>Name of the log file inside the app's cache folder.</summary>
-    public const string FileName = "missing.log";
+    private const string FileName = "missing.log";
 
     /// <summary>Prefix of the satellite assembly lookups that are expected to miss and are not logged.</summary>
     private const string ResourcesSuffix = ".resources";
@@ -47,7 +47,7 @@ internal static class MissingLog
     /// <param name="logPath">Path of the log file.</param>
     /// <param name="seen">Lines written so far; shared by the handlers, guarded by its own lock.</param>
     /// <param name="line">Text of the line, without a line break.</param>
-    public static void Append(string logPath, HashSet<string> seen, string line)
+    private static void Append(string logPath, HashSet<string> seen, string line)
     {
         lock (seen)
         {

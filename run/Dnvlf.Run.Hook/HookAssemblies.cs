@@ -19,20 +19,12 @@ internal static class HookAssemblies
     /// <summary>Prefix of the Cecil assembly and its satellite assemblies.</summary>
     private const string CecilPrefix = "Mono.Cecil";
 
-    /// <summary>Set once the handler is registered, so a second call does nothing.</summary>
-    private static bool installed;
-
     /// <summary>
     /// Registers the resolver. Call this before any method that mentions a MonoMod or Mono.Cecil type
     /// is compiled, because the runtime resolves those assembly references when it compiles that method.
     /// </summary>
     public static void Install()
     {
-        if (installed)
-        {
-            return;
-        }
-        installed = true;
         string folder = AppInfo.GetFrameworkFolder();
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {

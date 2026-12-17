@@ -23,9 +23,6 @@ internal static class AppAssemblyResolver
     /// <summary>Environment variable that disables loading the identity shims in the framework's shims folder.</summary>
     public const string NoIdentityShimsVariable = "DNVLF_NO_IDENTITY_SHIMS";
 
-    /// <summary>Set once the handlers are registered, so a second call does nothing.</summary>
-    private static bool installed;
-
     /// <summary>Folder of the exe, where its own assemblies and native libraries live.</summary>
     private static string appFolder = "";
 
@@ -41,11 +38,6 @@ internal static class AppAssemblyResolver
     /// <param name="appPath">Absolute path of the exe.</param>
     public static void Install(string appPath)
     {
-        if (installed)
-        {
-            return;
-        }
-        installed = true;
         appFolder = Path.GetDirectoryName(Path.GetFullPath(appPath));
         frameworkFolder = AppInfo.GetFrameworkFolder();
         bool identityShims = Environment.GetEnvironmentVariable(NoIdentityShimsVariable) != "1";
