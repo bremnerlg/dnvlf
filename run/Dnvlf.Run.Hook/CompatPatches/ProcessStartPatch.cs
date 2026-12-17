@@ -18,6 +18,7 @@ namespace Dnvlf.Compat;
 /// explorer.exe and notepad.exe, and other .NET Framework exes, which Linux cannot run directly. The patch
 /// detours <c>Process.Start()</c>, which every static Start overload calls:
 /// - the file name and the arguments of explorer/notepad go through <see cref="WindowsPathPatch.Translate"/>;
+/// - a bare file name that is in the app's folder ("Updater.exe") starts from there, as Windows looks there first;
 /// - a folder, a URL or a file that is not executable opens with the shell (xdg-open), as on Windows;
 /// - explorer.exe and notepad.exe open their argument with the shell;
 /// - a .NET Framework exe (the app restarting itself, a companion tool) runs with "dnvlf run".
@@ -77,7 +78,7 @@ internal static class ProcessStartPatch
     /// <summary>Applies the Windows meaning of the file name.</summary>
     private static void Adjust(ProcessStartInfo info)
     {
-        string fileName = WindowsPathPatch.Translate(info.FileName ?? "");
+        string fileName = InAppFolder(WindowsPathPatch.Translate(info.FileName ?? ""));
         info.FileName = fileName;
         if (ShellPrograms.Contains(Path.GetFileName(fileName), StringComparer.OrdinalIgnoreCase) && !File.Exists(fileName))
         {
@@ -115,6 +116,20 @@ internal static class ProcessStartPatch
         {
             info.UseShellExecute = true;
         }
+    }
+
+    /// <summary>
+    /// A bare file name that names a file in the app's folder: that file, as Windows looks in the folder of the
+    /// exe that starts a process before the working directory and PATH. Any other name comes back unchanged.
+    /// </summary>
+    private static string InAppFolder(string fileName)
+    {
+        if (fileName.Length == 0 || fileName.Contains('/'))
+        {
+            return fileName;
+        }
+        string candidate = Path.Combine(AppInfo.GetAppFolder(), fileName);
+        return File.Exists(candidate) ? candidate : fileName;
     }
 
     /// <summary>
