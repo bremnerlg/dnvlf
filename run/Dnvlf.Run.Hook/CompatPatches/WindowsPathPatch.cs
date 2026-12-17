@@ -111,7 +111,8 @@ internal static class WindowsPathPatch
         {
             return translated;
         }
-        string resolved = Access(translated, ExistsMode) == 0 ? translated : MatchCase(translated);
+        // A relative result is matched once GetFullPath has made it absolute.
+        string resolved = !Path.IsPathRooted(translated) || Access(translated, ExistsMode) == 0 ? translated : MatchCase(translated);
         if (Volatile.Read(ref loggedCount) < MaxLoggedTranslations && Logged.TryAdd(path, true))
         {
             Interlocked.Increment(ref loggedCount);
