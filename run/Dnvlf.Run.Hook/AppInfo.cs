@@ -23,6 +23,12 @@ internal static class AppInfo
         return Path.GetFullPath(Environment.GetCommandLineArgs()[0]);
     }
 
+    /// <summary>Returns the folder of the exe the process runs.</summary>
+    public static string GetAppFolder()
+    {
+        return Path.GetDirectoryName(Path.GetFullPath(GetAppPath()));
+    }
+
     /// <summary>
     /// Returns the folder of the framework Dnvlf.WindowsDesktop.App, which holds the startup hook, the Win32
     /// stand-ins and the shims.

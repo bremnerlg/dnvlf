@@ -202,8 +202,7 @@ internal static class DevExpressPatches
     /// <returns>True when <c>DevExpress.Data.Desktop.v22.1.dll</c> exists beside the exe.</returns>
     private static bool IsApplicable()
     {
-        string folder = Path.GetDirectoryName(Path.GetFullPath(AppInfo.GetAppPath()));
-        return File.Exists(Path.Combine(folder, DataDesktopAssembly + ".dll"));
+        return File.Exists(Path.Combine(AppInfo.GetAppFolder(), DataDesktopAssembly + ".dll"));
     }
 
     /// <summary>Applies the SVG patch when DevExpress.Xpf.Core has been loaded.</summary>
