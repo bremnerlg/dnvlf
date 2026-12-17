@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -85,10 +86,8 @@ internal static class ManagementPatch
         public EventArrivedEventHandler Arrived;
         public StoppedEventHandler Stopped;
         public Action<List<SerialDevice>, List<SerialDevice>> Subscription;
-        public System.Collections.Concurrent.BlockingCollection<ManagementBaseObject> Waiting =
-            new System.Collections.Concurrent.BlockingCollection<ManagementBaseObject>();
-        /// <summary>Whether the app reads events with WaitForNextEvent; only then are they queued.</summary>
-        public volatile bool Synchronous;
+        /// <summary>Events for WaitForNextEvent; created by its first call, so only its readers queue events.</summary>
+        public System.Collections.Concurrent.BlockingCollection<ManagementBaseObject> Waiting;
     }
 
     /// <summary>Installs the detours; called once System.Management has loaded.</summary>
@@ -371,9 +370,14 @@ internal static class ManagementPatch
     private static ManagementBaseObject WaitForNextEvent(ManagementEventWatcher self)
     {
         WatcherState state = StateOf(self);
-        state.Synchronous = true;
+        System.Collections.Concurrent.BlockingCollection<ManagementBaseObject> waiting = Volatile.Read(ref state.Waiting);
+        if (waiting == null)
+        {
+            Interlocked.CompareExchange(ref state.Waiting, new System.Collections.Concurrent.BlockingCollection<ManagementBaseObject>(), null);
+            waiting = Volatile.Read(ref state.Waiting);
+        }
         Start(self);
-        return state.Waiting.Take();
+        return waiting.Take();
     }
 
     /// <summary>Builds the events a change of ports means for a watcher's query and raises the matching ones.</summary>
@@ -416,10 +420,7 @@ internal static class ManagementPatch
             }
             EventArrivedEventArgs args = Create<EventArrivedEventArgs>();
             NewEvents.AddOrUpdate(args, item);
-            if (state.Synchronous)
-            {
-                state.Waiting.Add(item);
-            }
+            Volatile.Read(ref state.Waiting)?.Add(item);
             try
             {
                 state.Arrived?.Invoke(self, args);
