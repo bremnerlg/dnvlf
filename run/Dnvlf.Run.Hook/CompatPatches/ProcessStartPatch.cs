@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection.PortableExecutable;
+using System.Text;
 using Dnvlf.Run.Hook;
 using MonoMod.RuntimeDetour;
 
@@ -226,9 +227,28 @@ internal static class ProcessStartPatch
         return Path.Combine(Environment.GetEnvironmentVariable("HOME") ?? "/", LauncherFallbackFolder, Launcher);
     }
 
-    /// <summary>Quotes an argument for ProcessStartInfo.Arguments.</summary>
+    /// <summary>
+    /// Quotes an argument for ProcessStartInfo.Arguments, which is split with the Windows rules: backslashes
+    /// before a quote, or before the closing quote, are doubled so that they stay backslashes.
+    /// </summary>
     private static string Quote(string argument)
     {
-        return argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '"', '\t' }) < 0 ? argument : "\"" + argument.Replace("\"", "\\\"") + "\"";
+        if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '"', '\t' }) < 0)
+        {
+            return argument;
+        }
+        StringBuilder quoted = new StringBuilder("\"");
+        int backslashes = 0;
+        foreach (char character in argument)
+        {
+            if (character == '\\')
+            {
+                backslashes++;
+                continue;
+            }
+            quoted.Append('\\', character == '"' ? backslashes * 2 + 1 : backslashes).Append(character);
+            backslashes = 0;
+        }
+        return quoted.Append('\\', backslashes * 2).Append('"').ToString();
     }
 }
