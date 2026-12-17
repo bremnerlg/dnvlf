@@ -47,6 +47,15 @@ internal static class SerialPortPatch
     private static readonly ConditionalWeakTable<object, Dictionary<string, bool>> RememberedLines =
         new ConditionalWeakTable<object, Dictionary<string, bool>>();
 
+    /// <summary>
+    /// Streams whose device refused a modem-line ioctl: the line detours answer for them without asking the
+    /// device again, which would throw again.
+    /// </summary>
+    private static readonly ConditionalWeakTable<object, object> WithoutModemLines = new ConditionalWeakTable<object, object>();
+
+    /// <summary>Value stored in <see cref="WithoutModemLines"/>.</summary>
+    private static readonly object NoModemLines = new object();
+
     /// <summary>The private field that holds <c>SerialPort.PortName</c>.</summary>
     private static FieldInfo portNameField;
 
@@ -117,37 +126,51 @@ internal static class SerialPortPatch
     private static void SetLine(Action<object, bool> orig, object self, bool value, string line)
     {
         RememberedLines.GetOrCreateValue(self)[line] = value;
+        if (WithoutModemLines.TryGetValue(self, out _))
+        {
+            return;
+        }
         try
         {
             orig(self, value);
         }
         catch (IOException e) when (IsUnsupportedIoctl(e))
         {
+            WithoutModemLines.AddOrUpdate(self, NoModemLines);
         }
     }
 
     /// <summary>Reads DTR or RTS; on a port without modem lines returns the value last set.</summary>
     private static bool GetLine(Func<object, bool> orig, object self, string line)
     {
-        try
+        if (!WithoutModemLines.TryGetValue(self, out _))
         {
-            return orig(self);
+            try
+            {
+                return orig(self);
+            }
+            catch (IOException e) when (IsUnsupportedIoctl(e))
+            {
+                WithoutModemLines.AddOrUpdate(self, NoModemLines);
+            }
         }
-        catch (IOException e) when (IsUnsupportedIoctl(e))
-        {
-            return RememberedLines.GetOrCreateValue(self).TryGetValue(line, out bool value) && value;
-        }
+        return RememberedLines.GetOrCreateValue(self).TryGetValue(line, out bool value) && value;
     }
 
     /// <summary>Reads CTS, DSR or CD; off on a port without modem lines.</summary>
     private static bool GetInputLine(Func<object, bool> orig, object self)
     {
+        if (WithoutModemLines.TryGetValue(self, out _))
+        {
+            return false;
+        }
         try
         {
             return orig(self);
         }
         catch (IOException e) when (IsUnsupportedIoctl(e))
         {
+            WithoutModemLines.AddOrUpdate(self, NoModemLines);
             return false;
         }
     }
