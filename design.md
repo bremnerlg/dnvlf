@@ -251,6 +251,7 @@ Differences from Windows that tests have shown:
 - **Window size.** `Width` and `Height` of a `Window` include the window frame on Windows and give the client area under LibreWPF. `tests/ClassicWpf` (`Width="320" Height="200"`) has a 304 x 161 client area on Windows and 320 x 200 under LibreWPF. `tests/run/compare.py` reports this as its own check, `client-size`, and compares the content in the area both pictures cover. This difference is a candidate for an upstream issue.
 - **Fonts.** Segoe UI does not exist on Linux, and LibreWPF substitutes a fallback family for it (DejaVu Sans on the test machine); see "KDE Plasma".
 - **Screenshots.** `RenderTargetBitmap` does not work (see R1).
+- **Speed without a GPU.** On lavapipe most of a frame is LibreWPF's rendering, not the hook: in MyPod, effects (an offscreen pass per element with a drop shadow) take about a quarter of it. `DNVLF_DROP_SHADOWS=off` makes the hook draw elements with a drop shadow directly, without the shadow (`EffectPassesPatch`), which cut MyPod's ribbon-tab repaint from about 250-350 ms to 180-220 ms; elements that rely on their shadow for contrast look lighter.
 
 ### R7. Win32 API stand-ins (dnvlf)
 

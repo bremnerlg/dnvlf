@@ -22,6 +22,7 @@ internal static class CompatPatches
         Install("StrongNameKeyPair", StrongNamePatch.Install);
         Install("DispatcherInput", DispatcherInputPatch.Install);
         Install("ModalHint", ModalHintPatch.Install);
+        Install("EffectPasses", EffectPassesPatch.Install);
         Install("PortalFileDialog", PortalFileDialogPatch.Install);
         Install("Clipboard", ClipboardPatch.Install);
         Install("LicenseKeys", LicenseKeysPatch.Install);
