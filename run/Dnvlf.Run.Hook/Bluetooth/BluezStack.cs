@@ -411,7 +411,14 @@ internal sealed class BluezRadio : IBluetoothRadio
 
     public HardwareStatus HardwareStatus => Adapter.Powered ? HardwareStatus.Running : HardwareStatus.Shutdown;
 
-    public BluetoothAddress LocalAddress => Adapter.Address == null ? null : BluetoothAddress.Parse(Adapter.Address);
+    public BluetoothAddress LocalAddress
+    {
+        get
+        {
+            string address = Adapter.Address;
+            return address == null ? null : BluetoothAddress.Parse(address);
+        }
+    }
 
     public RadioMode Mode
     {

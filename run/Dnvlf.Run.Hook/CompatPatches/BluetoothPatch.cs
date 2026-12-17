@@ -56,7 +56,7 @@ internal static class BluetoothPatch
         }
         catch (PlatformNotSupportedException e)
         {
-            Diagnostics.Append(Diagnostics.CompatLogName, "COMPAT Bluetooth: " + e.Message + " 32feet reports no stack.");
+            Diagnostics.AppendOnce("Bluetooth stack", "COMPAT Bluetooth: " + e.Message + " 32feet reports no stack.");
             orig();
         }
     }
