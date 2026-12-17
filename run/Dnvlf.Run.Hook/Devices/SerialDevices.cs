@@ -117,7 +117,6 @@ internal static class SerialDevices
         lock (NumberLock)
         {
             Dictionary<string, int> numbers = ReadNumbers();
-            Dictionary<string, int> before = new Dictionary<string, int>(numbers, StringComparer.Ordinal);
             HashSet<int> reserved = new HashSet<int>();
             HashSet<string> extraTargets = new HashSet<string>(StringComparer.Ordinal);
             foreach (SerialDevice extra in ReadExtraPorts())
@@ -142,12 +141,13 @@ internal static class SerialDevices
                 ports.Add((tty, device));
             }
             Dictionary<string, string> byId = ReadByIdNames();
+            bool assigned = false;
             foreach ((string tty, SerialDevice device) in ports)
             {
-                device.ComName = "COM" + AssignNumber(tty, numbers, reserved, byId).ToString(CultureInfo.InvariantCulture);
+                device.ComName = "COM" + AssignNumber(tty, numbers, reserved, byId, ref assigned).ToString(CultureInfo.InvariantCulture);
                 devices.Add(device);
             }
-            if (numbers.Count != before.Count || numbers.Any(pair => !before.TryGetValue(pair.Key, out int old) || old != pair.Value))
+            if (assigned)
             {
                 WriteNumbers(numbers);
             }
@@ -323,9 +323,9 @@ internal static class SerialDevices
 
     /// <summary>
     /// Gives a tty its COM number: ttyS&lt;n&gt; → n+1, else the remembered or the lowest free number that no
-    /// UART or extra port present holds.
+    /// UART or extra port present holds. Sets <paramref name="assigned"/> when it gives out a new number.
     /// </summary>
-    private static int AssignNumber(string tty, Dictionary<string, int> numbers, HashSet<int> reserved, Dictionary<string, string> byId)
+    private static int AssignNumber(string tty, Dictionary<string, int> numbers, HashSet<int> reserved, Dictionary<string, string> byId, ref bool assigned)
     {
         if (TryUartNumber(tty, out int uartNumber))
         {
@@ -344,6 +344,7 @@ internal static class SerialDevices
             number++;
         }
         numbers[key] = number;
+        assigned = true;
         return number;
     }
 
